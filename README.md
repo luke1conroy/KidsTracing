@@ -1,6 +1,6 @@
 # KidsTracing
 
-An offline tracing app for young children. Practise **letters A–C**, **numbers 1–100**, **eight shapes**, and **100 beginner Mandarin lessons** with tone-marked Pinyin and English.
+An offline tracing app for young children. Practise **uppercase letters A–Z**, **numbers 1–100**, **eight shapes**, and **100 beginner Mandarin lessons** with tone-marked Pinyin and English.
 
 ## How to play
 

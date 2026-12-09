@@ -4,13 +4,13 @@ export type Point={x:number,y:number}
 export type Stroke={a:Point,b:Point,samples?:Point[]}
 const pt=(x:number,y:number)=>({x,y})
 const line=(x:number,y:number,x2:number,y2:number):Stroke=>({a:pt(x,y),b:pt(x2,y2)})
-function cubic(a:Point,c:Point,d:Point,b:Point):Point[]{
+export function cubic(a:Point,c:Point,d:Point,b:Point):Point[]{
  return Array.from({length:25},(_,i)=>{
  const t=i/24,u=1-t
  return pt(u*u*u*a.x+3*u*u*t*c.x+3*u*t*t*d.x+t*t*t*b.x,u*u*u*a.y+3*u*u*t*c.y+3*u*t*t*d.y+t*t*t*b.y)
  })
 }
-function arc(...parts:Point[][]):Stroke{
+export function arc(...parts:Point[][]):Stroke{
  const samples=parts.flatMap((p,i)=>i?p.slice(1):p)
  return {a:samples[0],b:samples.at(-1)!,samples}
 }

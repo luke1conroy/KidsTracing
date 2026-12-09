@@ -1,15 +1,16 @@
 import React,{useEffect,useMemo,useRef,useState} from 'react'
 import {createRoot} from 'react-dom/client'
-import {LINE,LETTER_A,LETTER_B,LETTER_C,TREE,pointOn,closeTo,moveStroke,ink,direction} from './trace'
+import {LINE,TREE,pointOn,closeTo,moveStroke,ink,direction} from './trace'
 import {chinesePractice,guidedCharacters,guidedWords,type ChineseMode} from './chinese-practice'
 import mandarinLicense from './mandarin-license.txt?raw'
 import licensedStrokeData from './mandarin-data.json?raw'
+import {alphabet} from './alphabet'
 import {numberStrokes} from './numbers'
 import {shapes} from './shapes'
 import {celebrate,prepareCelebration,stopPendingCelebration} from './celebration'
 import './style.css'
 
-type Exercise='letter'|'letterB'|'letterC'|'shapes'|'chinese'|'numbers'
+type Exercise=`letter${string}`|'shapes'|'chinese'|'numbers'
 const licenseDownload='data:text/plain;charset=utf-8,'+encodeURIComponent(mandarinLicense)
 const dataDownload='data:application/json;charset=utf-8,'+encodeURIComponent(licensedStrokeData)
 type State={stroke:number;progress:number}
@@ -49,8 +50,8 @@ function App(){
  const characters=[...word.word]
  const groups=useMemo(()=>chinesePractice(word.word),[word.word])
  const shape=shapes[shapeIndex]
- const letters={letter:{label:'A',strokes:LETTER_A},letterB:{label:'B',strokes:LETTER_B},letterC:{label:'C',strokes:LETTER_C}}
- const letter=exercise in letters?letters[exercise as keyof typeof letters]:null
+ const letters=alphabet
+ const letter=letters[exercise]??null
  const strokes=useMemo(()=>letter?.strokes??(isChinese?groups.flat():isNumber?numberStrokes(numberValue):shape.strokes),[letter?.strokes,isChinese,groups,isNumber,numberValue,shape.strokes])
  const offsets=groups.map((_,i)=>groups.slice(0,i).reduce((sum,g)=>sum+g.length,0))
  const visibleCharacter=offsets.reduce((last,offset,i)=>state.stroke>=offset?i:last,0)
@@ -136,9 +137,11 @@ function App(){
    <button aria-pressed={isChinese} onPointerUp={e=>{if(e.pointerType==='touch'&&!isChinese)select('chinese')}} onClick={()=>{if(!isChinese)select('chinese')}}>Chinese</button>
    <button aria-pressed={isShape} onPointerUp={e=>{if(e.pointerType==='touch'&&!isShape)select('shapes')}} onClick={()=>{if(!isShape)select('shapes')}}>Shapes</button>
   </nav>
-  {letter&&<nav className="characters" aria-label="Choose a letter">
-   {Object.entries(letters).map(([id,{label}])=><button key={id} aria-pressed={exercise===id} onPointerUp={e=>{if(e.pointerType==='touch')select(id as Exercise)}} onClick={()=>select(id as Exercise)}>{label}</button>)}
-  </nav>}
+  {letter&&<div className="pickers">
+   <label>Choose a letter<select value={exercise} onChange={e=>select(e.target.value as Exercise)}>
+    {Object.entries(letters).map(([id,item])=><option key={id} value={id}>{item.label}</option>)}
+   </select></label>
+  </div>}
   {isNumber&&<div className="pickers" aria-label="Number exercises">
    <label>Choose a number<select value={numberValue} onChange={e=>{setNumber(Number(e.target.value));reset()}}>
     {Array.from({length:100},(_,i)=><option key={i+1} value={i+1}>{i+1}</option>)}
