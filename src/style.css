@@ -1,0 +1,19 @@
+:root{font-family:system-ui,sans-serif;background:#f7f3ff;color:#24184b;text-align:center;line-height:1.45}*{box-sizing:border-box}body{margin:0}main{max-width:680px;margin:auto;padding:max(20px,env(safe-area-inset-top)) 16px max(24px,env(safe-area-inset-bottom))}.badge{display:inline-block;background:#e8ddff;border-radius:20px;padding:7px 15px;font-weight:750}h1{font-size:clamp(2rem,7vw,3rem);line-height:1.15;margin:14px 0 7px}p{font-size:1.1rem;margin:0 0 16px}.card{background:white;border:2px solid #ddd0fb;border-radius:26px;box-shadow:0 6px 0 #e9dfff;overflow:hidden}svg{display:block;width:100%;height:auto;touch-action:none;user-select:none;cursor:crosshair}.arrow{stroke:#6651a4;stroke-width:4}.result{min-height:1.6em;margin:19px 0 8px;font-weight:750}button{font:inherit;font-weight:750;color:#fff;background:#6245a5;border:0;border-radius:16px;min-height:52px;padding:10px 24px}button:focus-visible{outline:3px solid #24184b;outline-offset:3px}
+
+button{touch-action:manipulation}
+nav{display:flex;justify-content:center;gap:8px;margin-top:12px}nav button{background:#e8ddff;color:#35215d;min-height:44px;padding:8px 17px}nav button[aria-pressed=true]{background:#6245a5;color:white}
+
+.translation{margin:-3px 0 12px}.translation span{display:block}.translation span:first-child{font-size:1.28rem;font-weight:750}
+.controls{display:flex;align-items:center;justify-content:center;gap:12px;flex-wrap:wrap}
+.sound{background:#e8ddff;color:#35215d;min-height:44px;padding:8px 14px}
+.reward{box-sizing:border-box;width:min(88vw,24rem);max-height:90dvh;overflow:auto;padding:28px 20px 24px;border:2px solid #d5c1f7;border-radius:26px;color:#24184b;background:#fff9ed;text-align:center;box-shadow:0 12px 48px #29145266}
+.reward::backdrop{background:#24184b88}
+.reward .reward-star{position:relative;width:min(32vw,126px);margin:0 auto 6px;cursor:default;touch-action:auto}
+.reward h2{position:relative;font-size:clamp(1.7rem,8vw,2.4rem);line-height:1.1;margin:8px 0}
+.reward p,.reward button{position:relative}
+.burst{position:absolute;inset:0;pointer-events:none;overflow:hidden;border-radius:24px}
+.burst i{position:absolute;left:calc(50% - 4px);top:73px;width:8px;height:12px;border-radius:3px;background:var(--color);opacity:0}
+.reward[open] .burst i{animation:confetti-burst 720ms ease-out both}
+@keyframes confetti-burst{0%{opacity:0;transform:rotate(var(--angle)) translateY(9px) scale(.5)}18%{opacity:1}72%{opacity:1}100%{opacity:0;transform:rotate(var(--angle)) translateY(var(--distance)) rotate(110deg)}}
+@media (prefers-reduced-motion: reduce){.reward[open] .burst i{animation:none}}
+.characters{margin-top:8px}.characters button{padding:6px 12px}.characters span{font-size:1.2em}
