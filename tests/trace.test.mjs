@@ -32,3 +32,11 @@ test('B and C follow curves without allowing shortcuts',async()=>{
   assert.equal(p,1)
  }
 })
+test('a sparse pointer stream can finish a closed digit at its shared start/end',async()=>{
+ const {numberStrokes}=await import('../src/numbers.ts')
+ const {pointOn,moveStroke}=await import('../src/trace.ts')
+ for(const stroke of numberStrokes(100).slice(1)){
+  let p=0;for(let i=0;i<=24;i++)p=moveStroke(stroke,p,pointOn(stroke,i/24),20)
+  assert.equal(p,1)
+ }
+})

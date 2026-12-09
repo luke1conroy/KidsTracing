@@ -65,7 +65,9 @@ export function moveStroke(s:Stroke,progress:number,p:Point,tolerance:number){
   const t=Math.max(0,Math.min(1,((p.x-a.x)*dx+(p.y-a.y)*dy)/(dx*dx+dy*dy)))
   const q=lerp(a,b,t), distance=Math.hypot(p.x-q.x,p.y-q.y)
   const candidate=(lengths[i-1]+(lengths[i]-lengths[i-1])*t)/total
-  if(distance<bestDistance){bestDistance=distance;bestProgress=candidate}
+  // At a loop closure or crossing, resolve geometric ties near the current progress.
+  const tie=Math.abs(distance-bestDistance)<=0.01
+  if(distance<bestDistance-0.01||(tie&&Math.abs(candidate-progress)<Math.abs(bestProgress-progress))){bestDistance=distance;bestProgress=candidate}
  }
  if(bestDistance>tolerance||(bestProgress-progress)*total>MAX_ADVANCE) return progress
  const next=Math.max(progress,bestProgress)
