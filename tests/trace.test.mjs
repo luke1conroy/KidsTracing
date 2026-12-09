@@ -23,3 +23,12 @@ test('木 follows horizontal, vertical, left falling, right falling',async()=>{
   assert.equal(p,1)
  }
 })
+test('B and C follow curves without allowing shortcuts',async()=>{
+ const {LETTER_B,LETTER_C,pointOn,moveStroke,ink}=await import('../src/trace.ts')
+ for(const stroke of [...LETTER_B.slice(1),...LETTER_C]){
+  assert.ok(ink(stroke).split(' ').length>16)
+  assert.equal(moveStroke(stroke,0,stroke.b,25),0)
+  let p=0;for(let i=1;i<=26;i++)p=moveStroke(stroke,p,pointOn(stroke,i/26),25)
+  assert.equal(p,1)
+ }
+})
