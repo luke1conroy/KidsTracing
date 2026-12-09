@@ -4,9 +4,9 @@ An offline tracing app for young children. Practise **uppercase letters A–Z**,
 
 ## Download APK
 
-**[Download the KidsTracing Android test APK (v0.8.0)](https://raw.githubusercontent.com/luke1conroy/KidsTracing/fa6699762bf69571637dc7d03016b1318c26ba96/downloads/KidsTracing-0.8.0-test.apk)**
+**[Download the KidsTracing Android test APK (v0.10.0)](https://raw.githubusercontent.com/luke1conroy/KidsTracing/0831ad51b3dd8823f84085965fe22471419d14ee/downloads/KidsTracing-0.10.0-Mandarin-test.apk)**
 
-Open the downloaded `.apk` file on Android and follow the install prompts. You don't need Node.js or Android Studio to use this download. This is a signed test build, not a Play Store release. This v0.8.0 download predates the card navigation and Listen button described below.
+Open the downloaded `.apk` file on Android and follow the install prompts. You don't need Node.js or Android Studio to use this download. This signed test build includes the louder Mandarin Voice 1 and is not a Play Store release.
 
 ## How to play
 
