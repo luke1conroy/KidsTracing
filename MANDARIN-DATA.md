@@ -1,0 +1,7 @@
+# Mandarin stroke-data attribution
+
+KidsTracing uses the ordered median (centreline) data, not the glyph outline and not the vocabulary, from [Make Me a Hanzi / graphics.txt](https://github.com/skishore/makemeahanzi/blob/bddc96d41bef78427ed0e034e9f7e31d71fd1b92/graphics.txt), commit `bddc96d41bef78427ed0e034e9f7e31d71fd1b92`, under the Arphic Public License. The upstream [COPYING notice](https://github.com/skishore/makemeahanzi/blob/bddc96d41bef78427ed0e034e9f7e31d71fd1b92/COPYING) attributes the graphics to Arphic PL KaitiM GB and Arphic PL UKai. Copyright (C) 1999 Arphic Technology Co., Ltd. The original, unaltered English license statement is in `src/mandarin-license.txt`.
+
+Modified 2026-12-09: the selected 117 characters' median paths were extracted and converted into `src/mandarin-data.json`. Source order, path direction and coordinates are preserved; an exact consecutive duplicate coordinate, if any, is removed. KidsTracing offsets and scales the paths for a practice canvas without changing their order. The 100 Simplified Chinese vocabulary entries, dictionary-style tone-marked Pinyin and short English glosses were written independently.
+
+The curves show the directions encoded in the source; regional variants can use other orders. The structure of 木 was cross-checked against the [Taiwan Ministry of Education's character dictionary](https://dict.variants.moe.edu.tw/dictView.jsp?educode=A01853). Neutral-tone syllables in Pinyin are unmarked; the display does not automatically change spelling for tone sandhi.
