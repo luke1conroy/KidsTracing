@@ -1,31 +1,28 @@
 # Offline pronunciation audio
 
-The Listen button uses short, bundled synthetic speech clips. These are not
-recordings of a human teacher. The Android test app and standalone browser build
-do not need a connection, an installed device voice, or a microphone to play
-them. English clips use British English letter names (including **zed** for Z)
-and cover numbers 1–100. The Mandarin clips speak the full word or character
-shown on the card, in standard Mainland Mandarin using the synthesizer's
-dictionary and tone rules; multi-syllable words may sound different from the
-written, citation-tone Pinyin because of tone changes in speech.
+The Listen button plays bundled synthetic speech without a connection, an
+installed device voice or a microphone. The 26 English letter names and
+numbers 1–100 use eSpeak NG 1.52.0 (British English, including **zed**).
+The 100 Simplified Mandarin entries use the approved **voice 1** (speaker
+`zf_001`, ID 3) from [Kokoro v1.1-zh](https://huggingface.co/hexgrad/Kokoro-82M-v1.1-zh),
+with the same pace and +5 dB gain as the approved audition.
 
-We generated the MP3 clips with [eSpeak NG 1.52.0](https://github.com/espeak-ng/espeak-ng)
-using its `en-gb` and `cmn` voices and transcoded them with FFmpeg/libmp3lame.
-No eSpeak code, voice tables, FFmpeg code, or trained voice model is distributed
-in the app. The clips contain only the app's fixed vocabulary spoken by the
-synthetic voice. The eSpeak NG runtime is GPL-3.0-or-later; see its
-[license](https://github.com/espeak-ng/espeak-ng/blob/master/COPYING) and
-the GPL FAQ's [guidance on program output](https://www.gnu.org/licenses/gpl-faq.html#GPLOutput).
+The Mandarin generator uses the [sherpa-onnx export](https://k2-fsa.github.io/sherpa/onnx/tts/all/Chinese-English/kokoro-multi-lang-v1_1.html).
+It selects *cháng* for 长 (“long”), uses neutral endings where the displayed
+Pinyin calls for one, and preserves natural tone changes in phrases such as
+你好. The spelling in the app shows citation tones; the spoken phrase may
+differ in context. The app ships recordings, not a model or speech runtime.
 
-To regenerate the data after changing the catalog, install eSpeak NG, FFmpeg
-with `libmp3lame` and Python 3, then run:
+To regenerate the Mandarin recordings, install Python 3, sherpa-onnx and
+FFmpeg with libmp3lame, and extract the model from the link above. Then run:
 
 ```sh
-python3 scripts/generate-pronunciation.py
+python3 scripts/generate-mandarin-voice.py /path/to/kokoro-multi-lang-v1_1
 npm test
 ```
 
-The generated JSON stores MP3 bytes as Base64, split into small files for
-source control. Vite embeds them in the standalone app: it makes no audio
-requests to a server. Real-device sound still depends on the device's media
-volume and browser playback settings.
+The original eSpeak script is retained for English regeneration. If using it,
+run the Mandarin generator immediately afterwards, because the legacy script
+writes both languages. Model/runtime tools are not bundled in the app. The
+[Kokoro model card](https://huggingface.co/hexgrad/Kokoro-82M-v1.1-zh) lists Apache
+2.0; eSpeak NG's code is [GPL-3.0-or-later](https://github.com/espeak-ng/espeak-ng/blob/master/COPYING).
