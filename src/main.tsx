@@ -14,9 +14,18 @@ const themes=['All words',...new Set(mandarin.map(entry=>entry.theme))]
 const licenseDownload='data:text/plain;charset=utf-8,'+encodeURIComponent(mandarinLicense)
 const dataDownload='data:application/json;charset=utf-8,'+encodeURIComponent(licensedStrokeData)
 type State={stroke:number;progress:number}
+const progressKey='kidstracing:completed:v1'
+function readCompletions():Record<string,true>{
+ try{
+  const saved:unknown=JSON.parse(localStorage.getItem(progressKey)??'{}')
+  if(!saved||typeof saved!=='object'||Array.isArray(saved))return {}
+  return Object.fromEntries(Object.entries(saved).filter(([id,value])=>/^(letters|numbers|shapes|chinese):/.test(id)&&value===true))
+ }catch{return {}}
+}
 function App(){
  const el=useRef<SVGSVGElement>(null)
  const dialog=useRef<HTMLDialogElement>(null)
+ const cardPicker=useRef<HTMLDialogElement>(null)
  const active=useRef<number|null>(null)
  const position=useRef<State>({stroke:0,progress:0})
  const [state,setState]=useState<State>(position.current)
@@ -27,6 +36,9 @@ function App(){
  const [theme,setTheme]=useState('All words')
  const [wordValue,setWord]=useState('木')
  const [shapeIndex,setShape]=useState(0)
+ const [cardSearch,setCardSearch]=useState('')
+ const [completed,setCompleted]=useState(readCompletions)
+ useEffect(()=>{try{localStorage.setItem(progressKey,JSON.stringify(completed))}catch{}},[completed])
  const isChinese=exercise==='chinese'
  const isNumber=exercise==='numbers'
  const isShape=exercise==='shapes'
@@ -43,6 +55,29 @@ function App(){
  const current=strokes[state.stroke]
  function select(which:Exercise){setExercise(which);reset()}
  const start=current?pointOn(current,state.progress):null
+ const deck=isNumber?Array.from({length:100},(_,i)=>({id:String(i+1),face:String(i+1),caption:''})):
+  isChinese?mandarin.map(item=>({id:item.word,face:item.word,caption:item.pinyin+' · '+item.english})):
+  isShape?shapes.map((item,i)=>({id:String(i),face:item.name,caption:''})):
+  Object.entries(letters).map(([id,item])=>({id,face:item.label,caption:''}))
+ const selectedCard=isNumber?String(numberValue):isChinese?wordValue:isShape?String(shapeIndex):exercise
+ const category=isNumber?'numbers':isChinese?'chinese':isShape?'shapes':'letters'
+ const completionId=(id:string)=>category+':'+(isShape?(shapes[Number(id)]?.name??id):id)
+ const completedNow=completed[completionId(selectedCard)]
+ const normalize=(text:string)=>text.normalize('NFD').replace(/\p{Diacritic}/gu,'').toLowerCase().trim()
+ const searched=normalize(cardSearch)
+ const visibleCards=searched?deck.filter(card=>isNumber?card.id.includes(searched):normalize(card.face+' '+card.caption).includes(searched)):deck
+ function openCards(){
+  if(!cardPicker.current?.open){setCardSearch('');cardPicker.current?.showModal()}
+ }
+ function pickCard(id:string){
+  if(!cardPicker.current?.open)return
+  cardPicker.current.close()
+  if(isNumber)setNumber(Number(id))
+  else if(isChinese){setTheme('All words');setWord(id)}
+  else if(isShape)setShape(Number(id))
+  else setExercise(id as Exercise)
+  reset()
+ }
  function coords(event:React.PointerEvent<SVGSVGElement>){
   const node=el.current
   const matrix=node?.getScreenCTM()
@@ -60,7 +95,11 @@ function App(){
   if(next===progress) return
   if(next===1){
    active.current=null
-   if(sound&&stroke+1===strokes.length)celebrate()
+   if(stroke+1===strokes.length){
+    const id=completionId(selectedCard)
+    setCompleted(previous=>previous[id]?previous:{...previous,[id]:true})
+    if(sound)celebrate()
+   }
   }
   position.current=next===1?{stroke:stroke+1,progress:0}:{stroke,progress:next}
   setState(position.current)
@@ -105,7 +144,9 @@ function App(){
     {words.map(item=><option key={item.word} value={item.word}>{item.word} · {item.english}</option>)}
    </select></label>
   </div>}
+  <button className="card-open" aria-haspopup="dialog" onClick={openCards}>Choose a card</button>
   <h1>{letter?'Trace the letter '+letter.label:isChinese?<span lang="zh-Hans">{word.word}</span>:isNumber?'Trace '+numberValue:'Trace: '+shape.name}</h1>
+  {completedNow&&<span className="completion-badge" aria-label="Previously completed">★ Completed</span>}
   {isChinese&&<p className="translation"><span lang="zh-Latn-pinyin">{word.pinyin}</span><span lang="en">{word.english}</span></p>}
   <p>{done?'You did it!':isChinese&&word.word==='木'?treeDirections[state.stroke]+'. Start at the green dot.':isNumber&&numberValue>=10?'Start at the green dot. Trace left to right.':'Start at the green dot. Follow the arrow.'}</p>
   <div className="card">
@@ -139,6 +180,18 @@ function App(){
   <p className="result" role="status">{done?'⭐ Star earned!':hint?'Try the green dot.':strokes.length>1?`Stroke ${state.stroke+1} of ${strokes.length}`:'\u00a0'}</p>
   <button onPointerUp={e=>{if(e.pointerType==='touch')reset()}} onClick={reset}>Try again</button>
   <details className="credits"><summary>Stroke data and licence</summary><p>Chinese stroke guides are adapted from Make Me a Hanzi under the Arphic Public License for offline use.</p><p><a download="ARPHICPL.TXT" href={licenseDownload}>Download the licence</a> · <a download="mandarin-data.json" href={dataDownload}>Download the stroke data</a></p><pre>{mandarinLicense}</pre></details>
+  <dialog ref={cardPicker} className="card-picker" aria-labelledby="card-picker-title">
+   <div className="picker-header"><h2 id="card-picker-title">Choose a card</h2><button autoFocus type="button" className="picker-close" aria-label="Close cards" onClick={()=>cardPicker.current?.close()}>Close</button></div>
+   {(isNumber||isChinese)&&<label className="card-search">{isNumber?'Find a number':'Find a word'}
+    <input type="search" inputMode={isNumber?'numeric':'search'} value={cardSearch} onChange={e=>setCardSearch(e.target.value)} placeholder={isNumber?'Try 25':'Try tree or mù'}/>
+   </label>}
+   <div className={`card-grid ${isChinese?'word-cards':''} ${isShape?'shape-cards':''}`}>
+    {visibleCards.map(card=><button type="button" key={card.id} aria-pressed={selectedCard===card.id} onClick={()=>pickCard(card.id)}>
+      <span lang={isChinese?'zh-Hans':undefined}>{card.face}</span>{completed[completionId(card.id)]&&<span className="card-star" role="img" aria-label="Completed">★</span>}{card.caption&&<small>{card.caption}</small>}
+    </button>)}
+   </div>
+   {!visibleCards.length&&<p>No cards match. Try another search.</p>}
+  </dialog>
   <dialog ref={dialog} className="reward" aria-labelledby="reward-title">
    <div className="burst" aria-hidden="true">{Array.from({length:16},(_,i)=><i key={i} style={{'--angle':i*22.5+'deg','--color':['#f4af25','#8b55e3','#e86876','#37a77a'][i%4],'--distance':(88+i%3*20)+'px'} as React.CSSProperties}/>)}</div>
    <svg className="reward-star" viewBox="0 0 100 100" aria-hidden="true"><path d="M50 6 63.6 34.8 95 39.2 72 61.5 77.5 93 50 78 22.5 93 28 61.5 5 39.2 36.4 34.8Z" fill="#ffcd45" stroke="#ae6800" strokeWidth="4" strokeLinejoin="round"/></svg>
