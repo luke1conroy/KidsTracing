@@ -1,10 +1,18 @@
-import React,{useEffect,useRef,useState} from 'react'
+import React,{useEffect,useMemo,useRef,useState} from 'react'
 import {createRoot} from 'react-dom/client'
-import {LINE,LETTER_A,TREE,pointOn,closeTo,moveStroke} from './trace'
+import {LINE,LETTER_A,LETTER_B,LETTER_C,TREE,pointOn,closeTo,moveStroke,ink,direction} from './trace'
+import {mandarin,mandarinStrokes} from './mandarin'
+import mandarinLicense from './mandarin-license.txt?raw'
+import licensedStrokeData from './mandarin-data.json?raw'
+import {numberStrokes} from './numbers'
+import {shapes} from './shapes'
 import {celebrate,prepareCelebration,stopPendingCelebration} from './celebration'
 import './style.css'
 
-type Exercise='letter'|'line'|'chinese'|'tree'
+type Exercise='letter'|'letterB'|'letterC'|'shapes'|'chinese'|'numbers'
+const themes=['All words',...new Set(mandarin.map(entry=>entry.theme))]
+const licenseDownload='data:text/plain;charset=utf-8,'+encodeURIComponent(mandarinLicense)
+const dataDownload='data:application/json;charset=utf-8,'+encodeURIComponent(licensedStrokeData)
 type State={stroke:number;progress:number}
 function App(){
  const el=useRef<SVGSVGElement>(null)
@@ -15,11 +23,22 @@ function App(){
  const [exercise,setExercise]=useState<Exercise>('letter')
  const [hint,setHint]=useState(false)
  const [sound,setSound]=useState(true)
- const isChinese=exercise==='chinese'||exercise==='tree'
- const strokes=exercise==='letter'?LETTER_A:exercise==='tree'?TREE:LINE
+ const [numberValue,setNumber]=useState(1)
+ const [theme,setTheme]=useState('All words')
+ const [wordValue,setWord]=useState('木')
+ const [shapeIndex,setShape]=useState(0)
+ const isChinese=exercise==='chinese'
+ const isNumber=exercise==='numbers'
+ const isShape=exercise==='shapes'
+ const word=mandarin.find(entry=>entry.word===wordValue)??mandarin[0]
+ const words=theme==='All words'?mandarin:mandarin.filter(entry=>entry.theme===theme)
+ const shape=shapes[shapeIndex]
+ const letters={letter:{label:'A',strokes:LETTER_A},letterB:{label:'B',strokes:LETTER_B},letterC:{label:'C',strokes:LETTER_C}}
+ const letter=exercise in letters?letters[exercise as keyof typeof letters]:null
+ const strokes=useMemo(()=>letter?.strokes??(isChinese?(word.word==='木'?TREE:word.word==='一'?LINE:mandarinStrokes(word.word)):isNumber?numberStrokes(numberValue):shape.strokes),[letter?.strokes,isChinese,word.word,isNumber,numberValue,shape.strokes])
  const treeDirections=['Across to the right','Straight down','Down to the left','Down to the right']
- const tolerance=exercise==='letter'||exercise==='tree'?25:36
- const done=state.stroke===strokes.length
+ const tolerance=isChinese?(word.word.length>1?14:22):isNumber?20:letter?25:32
+ const done=strokes.length>0&&state.stroke===strokes.length
  useEffect(()=>{if(done&&!dialog.current?.open)dialog.current?.showModal()},[done])
  const current=strokes[state.stroke]
  function select(which:Exercise){setExercise(which);reset()}
@@ -56,18 +75,39 @@ function App(){
    <div className="badge">✏️ KidsTracing</div>
    <button className="sound" type="button" aria-label="Celebration sound" aria-pressed={sound} onClick={()=>{if(!sound)prepareCelebration();else stopPendingCelebration();setSound(!sound)}}>Sound {sound?'on':'off'}</button>
   </header>
-  <nav aria-label="Choose an exercise">
-   <button aria-pressed={exercise==='letter'} onPointerUp={e=>{if(e.pointerType==='touch')select('letter')}} onClick={()=>select('letter')}>Letter A</button>
-   <button aria-pressed={exercise==='line'} onPointerUp={e=>{if(e.pointerType==='touch')select('line')}} onClick={()=>select('line')}>Line</button>
-   <button aria-pressed={isChinese} onPointerUp={e=>{if(e.pointerType==='touch'&&!isChinese)select('tree')}} onClick={()=>{if(!isChinese)select('tree')}}>Chinese</button>
+  <nav className="sections" aria-label="Choose an exercise">
+   <button aria-pressed={!!letter} onPointerUp={e=>{if(e.pointerType==='touch'&&!letter)select('letter')}} onClick={()=>{if(!letter)select('letter')}}>Letters</button>
+   <button aria-pressed={isNumber} onPointerUp={e=>{if(e.pointerType==='touch'&&!isNumber)select('numbers')}} onClick={()=>{if(!isNumber)select('numbers')}}>Numbers</button>
+   <button aria-pressed={isChinese} onPointerUp={e=>{if(e.pointerType==='touch'&&!isChinese)select('chinese')}} onClick={()=>{if(!isChinese)select('chinese')}}>Chinese</button>
+   <button aria-pressed={isShape} onPointerUp={e=>{if(e.pointerType==='touch'&&!isShape)select('shapes')}} onClick={()=>{if(!isShape)select('shapes')}}>Shapes</button>
   </nav>
-  {isChinese&&<nav className="characters" aria-label="Choose a Chinese character">
-   <button aria-pressed={exercise==='chinese'} onPointerUp={e=>{if(e.pointerType==='touch')select('chinese')}} onClick={()=>select('chinese')}><span lang="zh">一</span> · one</button>
-   <button aria-pressed={exercise==='tree'} onPointerUp={e=>{if(e.pointerType==='touch')select('tree')}} onClick={()=>select('tree')}><span lang="zh">木</span> · tree</button>
+  {letter&&<nav className="characters" aria-label="Choose a letter">
+   {Object.entries(letters).map(([id,{label}])=><button key={id} aria-pressed={exercise===id} onPointerUp={e=>{if(e.pointerType==='touch')select(id as Exercise)}} onClick={()=>select(id as Exercise)}>{label}</button>)}
   </nav>}
-  <h1>{exercise==='letter'?'Trace the letter A':isChinese?<span lang="zh">{exercise==='tree'?'木':'一'}</span>:'Trace the line'}</h1>
-  {isChinese&&<p className="translation"><span lang="zh-Latn-pinyin">{exercise==='tree'?'mù':'yī'}</span><span lang="en">{exercise==='tree'?'tree / wood':'one'}</span></p>}
-  <p>{done?'You did it!':exercise==='tree'?treeDirections[state.stroke]+'. Start at the green dot.':'Start at the green dot. Follow the arrow.'}</p>
+  {isNumber&&<div className="pickers" aria-label="Number exercises">
+   <label>Choose a number<select value={numberValue} onChange={e=>{setNumber(Number(e.target.value));reset()}}>
+    {Array.from({length:100},(_,i)=><option key={i+1} value={i+1}>{i+1}</option>)}
+   </select></label>
+  </div>}
+  {isShape&&<div className="pickers">
+   <label>Choose a shape<select value={shapeIndex} onChange={e=>{setShape(Number(e.target.value));reset()}}>
+    {shapes.map((item,i)=><option key={item.name} value={i}>{item.name}</option>)}
+   </select></label>
+  </div>}
+  {isChinese&&<div className="pickers chinese-pickers">
+   <label>Topic<select value={theme} onChange={e=>{
+    const value=e.target.value
+    setTheme(value)
+    if(value!=='All words'&&word.theme!==value){const next=mandarin.find(entry=>entry.theme===value);if(next)setWord(next.word)}
+    reset()
+   }}>{themes.map(item=><option key={item}>{item}</option>)}</select></label>
+   <label>Chinese word<select value={wordValue} onChange={e=>{setWord(e.target.value);reset()}}>
+    {words.map(item=><option key={item.word} value={item.word}>{item.word} · {item.english}</option>)}
+   </select></label>
+  </div>}
+  <h1>{letter?'Trace the letter '+letter.label:isChinese?<span lang="zh-Hans">{word.word}</span>:isNumber?'Trace '+numberValue:'Trace: '+shape.name}</h1>
+  {isChinese&&<p className="translation"><span lang="zh-Latn-pinyin">{word.pinyin}</span><span lang="en">{word.english}</span></p>}
+  <p>{done?'You did it!':isChinese&&word.word==='木'?treeDirections[state.stroke]+'. Start at the green dot.':isNumber&&numberValue>=10?'Start at the green dot. Trace left to right.':'Start at the green dot. Follow the arrow.'}</p>
   <div className="card">
    <svg ref={el} viewBox="0 0 300 180" aria-label="Trace from the green dot"
    onPointerDown={e=>{
@@ -82,23 +122,23 @@ function App(){
    onPointerUp={e=>{if(sound&&active.current===e.pointerId)prepareCelebration();apply(e);if(active.current===e.pointerId)active.current=null}}
    onPointerCancel={e=>{if(active.current===e.pointerId)active.current=null}}
    onLostPointerCapture={e=>{if(active.current===e.pointerId)active.current=null}}>
-    {strokes.map(({a,b},i)=><line key={'track'+i} x1={a.x} x2={b.x} y1={a.y} y2={b.y} stroke="#b3a5db" strokeWidth="9" strokeLinecap="round" strokeDasharray="1 15"/>)}
+    {strokes.map((s,i)=><polyline key={'track'+i} points={ink(s)} fill="none" stroke="#b3a5db" strokeWidth="9" strokeLinecap="round" strokeLinejoin="round" strokeDasharray="1 15"/>)}
     {strokes.map((s,i)=>{
      const p=i<state.stroke?1:i===state.stroke?state.progress:0
-     const {x,y}=pointOn(s,p)
-     return p>0?<line key={'ink'+i} x1={s.a.x} y1={s.a.y} x2={x} y2={y} stroke="#208655" strokeWidth="11" strokeLinecap="round"/>:null
+     return p>0?<polyline key={'ink'+i} points={ink(s,p)} fill="none" stroke="#208655" strokeWidth="11" strokeLinecap="round" strokeLinejoin="round"/>:null
     })}
     {start&&current&&<g>
      <circle cx={start.x} cy={start.y} r="10" fill="#208655"/>
-     <g transform={`translate(${start.x} ${start.y}) rotate(${Math.atan2(current.b.y-current.a.y,current.b.x-current.a.x)*180/Math.PI})`}>
+     <g transform={`translate(${start.x} ${start.y}) rotate(${direction(current,state.progress)})`}>
       <path d="M17 0h19m-7-7 7 7-7 7" className="arrow" fill="none" strokeLinecap="round" strokeLinejoin="round"/>
      </g>
     </g>}
-    <path d="m254 82 5.3 11 12.2 1.8-8.8 8.6 2 12.1-10.7-5.8-10.7 5.8 2-12.1-8.8-8.6 12.2-1.8z" transform={strokes.length===1?'translate(22 0)':'translate(0 1)'} fill={done?'#ffbf35':'#fff4cf'} stroke="#a46300" strokeWidth="2"/>
+    {(letter||isShape&&strokes===LINE)&&<path d="m254 82 5.3 11 12.2 1.8-8.8 8.6 2 12.1-10.7-5.8-10.7 5.8 2-12.1-8.8-8.6 12.2-1.8z" transform={isShape?'translate(22 0)':'translate(0 1)'} fill={done?'#ffbf35':'#fff4cf'} stroke="#a46300" strokeWidth="2"/>}
    </svg>
   </div>
   <p className="result" role="status">{done?'⭐ Star earned!':hint?'Try the green dot.':strokes.length>1?`Stroke ${state.stroke+1} of ${strokes.length}`:'\u00a0'}</p>
   <button onPointerUp={e=>{if(e.pointerType==='touch')reset()}} onClick={reset}>Try again</button>
+  <details className="credits"><summary>Stroke data and licence</summary><p>Chinese stroke guides are adapted from Make Me a Hanzi under the Arphic Public License for offline use.</p><p><a download="ARPHICPL.TXT" href={licenseDownload}>Download the licence</a> · <a download="mandarin-data.json" href={dataDownload}>Download the stroke data</a></p><pre>{mandarinLicense}</pre></details>
   <dialog ref={dialog} className="reward" aria-labelledby="reward-title">
    <div className="burst" aria-hidden="true">{Array.from({length:16},(_,i)=><i key={i} style={{'--angle':i*22.5+'deg','--color':['#f4af25','#8b55e3','#e86876','#37a77a'][i%4],'--distance':(88+i%3*20)+'px'} as React.CSSProperties}/>)}</div>
    <svg className="reward-star" viewBox="0 0 100 100" aria-hidden="true"><path d="M50 6 63.6 34.8 95 39.2 72 61.5 77.5 93 50 78 22.5 93 28 61.5 5 39.2 36.4 34.8Z" fill="#ffcd45" stroke="#ae6800" strokeWidth="4" strokeLinejoin="round"/></svg>
