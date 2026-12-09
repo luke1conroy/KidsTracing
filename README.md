@@ -6,13 +6,13 @@ An offline tracing app for young children. Practise **uppercase letters A–Z**,
 
 **[Download the KidsTracing Android test APK (v0.8.0)](https://raw.githubusercontent.com/luke1conroy/KidsTracing/fa6699762bf69571637dc7d03016b1318c26ba96/downloads/KidsTracing-0.8.0-test.apk)**
 
-Open the downloaded `.apk` file on Android and follow the install prompts. You don't need Node.js or Android Studio to use this download. This is a signed test build, not a Play Store release.
+Open the downloaded `.apk` file on Android and follow the install prompts. You don't need Node.js or Android Studio to use this download. This is a signed test build, not a Play Store release. This v0.8.0 download predates the card navigation and Listen button described below.
 
 ## How to play
 
-1. Open **Letters**, **Numbers**, **Chinese** or **Shapes**. Tap **Choose a card** to jump directly to an exercise. In Numbers, try searching for **25**.
+1. Open **Letters**, **Numbers**, **Chinese** or **Shapes**. Swipe the card row or tap any exercise in **All cards**. In Numbers, tap **25** to jump straight to it.
 2. Start at the **green dot** and follow the arrow. For a multi-stroke exercise, lift your finger after each stroke and start again at the next green dot. Use a finger on a phone or tablet, or drag with a mouse.
-3. Finish the exercise to earn a gold star. Tap **Trace again** to repeat it, or pick another card. The **Sound** toggle mutes the celebration without hiding the star.
+3. Finish the exercise to earn a gold star. Tap **Next** to move on, or **Trace again** to repeat it. **Back** and **Next** are also available while practising. The score counts each finished card once.\n4. Tap **Listen** to hear a letter, number, Mandarin character or word. The **Sound** toggle mutes the celebration without hiding the star or disabling Listen.
 
 ### Chinese: Characters and Words
 
@@ -50,6 +50,6 @@ npm run android:sync
 npx cap open android
 ```
 
-## Mandarin stroke data
+Listen uses [bundled synthetic pronunciation](PRONUNCIATION.md) and does not use a microphone or network connection.\n\n## Mandarin stroke data
 
 The stroke guides are adapted from Make Me a Hanzi and bundled with the app. See [source and licensing notes](MANDARIN-DATA.md) for attribution and licence details.
