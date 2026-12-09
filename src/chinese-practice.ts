@@ -3,8 +3,14 @@ import type {Point,Stroke} from './trace.ts'
 import {mandarin,mandarinStrokes} from './mandarin.ts'
 
 export type ChineseMode='characters'|'words'
-export const guidedCharacters=mandarin.filter(item=>[...item.word].length===1)
- .sort((a,b)=>mandarinStrokes(a.word).length-mandarinStrokes(b.word).length)
+const countingOrder = [...'一二三四五六七八九十']
+const singleCharacters = mandarin.filter(item=>[...item.word].length===1)
+export const guidedCharacters = [
+ ...countingOrder.flatMap(character=>singleCharacters.filter(item=>item.word===character)),
+ ...singleCharacters.filter(item=>!countingOrder.includes(item.word)&&item.word!=='百')
+  .sort((a,b)=>mandarinStrokes(a.word).length-mandarinStrokes(b.word).length),
+ ...singleCharacters.filter(item=>item.word==='百'),
+]
 export const guidedWords=mandarin.filter(item=>[...item.word].length>1)
 const enlarged=(p:Point):Point=>({x:150+(p.x-150)*1.32,y:90+(p.y-90)*1.32})
 const cache=new Map<string,Stroke[][]>()

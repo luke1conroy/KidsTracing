@@ -4,9 +4,9 @@ An offline tracing app for young children. Practise **uppercase letters A–Z**,
 
 ## Download APK
 
-**[Download the KidsTracing Android test APK (v0.10.0)](https://raw.githubusercontent.com/luke1conroy/KidsTracing/0831ad51b3dd8823f84085965fe22471419d14ee/downloads/KidsTracing-0.10.0-Mandarin-test.apk)**
+**[Download the KidsTracing Android test APK (v0.10.1)](https://raw.githubusercontent.com/luke1conroy/KidsTracing/9e05ea1d63a09ed0f71606350e8a2e44a930a61d/downloads/KidsTracing-0.10.1-test.apk)**
 
-Open the downloaded `.apk` file on Android and follow the install prompts. You don't need Node.js or Android Studio to use this download. This signed test build includes the louder Mandarin Voice 1 and is not a Play Store release.
+Open the downloaded `.apk` file on Android and follow the install prompts. You don't need Node.js or Android Studio to use this download. This signed test build is not a Play Store release.
 
 ## How to play
 
@@ -16,7 +16,7 @@ Open the downloaded `.apk` file on Android and follow the install prompts. You d
 
 ### Chinese: Characters and Words
 
-- **Characters** gives one large character its own board. Start with **一** or try the four-stroke **木**.
+- **Characters** gives one large character its own board. The first ten cards are **一, 二, 三, 四, 五, 六, 七, 八, 九, 十** in counting order. Try **木** or **百** under **All cards**.
 - **Words** shows the full word with Pinyin and English. Trace one character at a time in stroke order. For **你好**, you trace **你** and then **好** before the star appears.
 
 Finished cards stay marked on the same device, in the same browser or app installation, while local app data is kept. There are no accounts, ads, analytics or cloud progress sync. The Android app’s exercises work offline.

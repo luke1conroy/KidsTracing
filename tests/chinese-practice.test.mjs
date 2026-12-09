@@ -29,3 +29,9 @@ test('every word uses one large board per character and preserves source stroke 
   })
  }
 })
+
+test('Chinese counting cards go 1–10 before other characters; hundred stays available',()=>{
+ assert.equal(guidedCharacters.slice(0,10).map(item=>item.word).join(''),'一二三四五六七八九十')
+ assert.notEqual(guidedCharacters[10].word,'百')
+ assert.ok(guidedCharacters.some(item=>item.word==='百'))
+})
