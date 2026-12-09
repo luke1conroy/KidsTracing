@@ -2,6 +2,12 @@
 
 An offline tracing app for young children. Practise **uppercase letters A–Z**, **numbers 1–100**, **eight shapes**, and **100 beginner Mandarin lessons** with tone-marked Pinyin and English.
 
+## Download APK
+
+**[Download the KidsTracing Android test APK (v0.8.0)](https://raw.githubusercontent.com/luke1conroy/KidsTracing/fa6699762bf69571637dc7d03016b1318c26ba96/downloads/KidsTracing-0.8.0-test.apk)**
+
+Open the downloaded `.apk` file on Android and follow the install prompts. You don't need Node.js or Android Studio to use this download. This is a signed test build, not a Play Store release.
+
 ## How to play
 
 1. Open **Letters**, **Numbers**, **Chinese** or **Shapes**. Tap **Choose a card** to jump directly to an exercise. In Numbers, try searching for **25**.
