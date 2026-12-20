@@ -5,6 +5,9 @@ on:
     branches: [feature/mandarin-lab]
     paths:
       - 'scripts/generate-cosyvoice-audio.py'
+      - 'src/mandarin-lab.tsx'
+      - 'src/mandarin-lab.css'
+      - 'src/pronunciation.ts'
       - '.github/workflows/cosyvoice-preview.yml'
 permissions:
   contents: read
@@ -69,6 +72,7 @@ jobs:
         if: steps.audio-cache.outputs.cache-hit != 'true'
         run: python scripts/generate-cosyvoice-audio.py "$RUNNER_TEMP/CosyVoice" "$RUNNER_TEMP/CosyVoice/pretrained_models/CosyVoice-300M-SFT"
       - run: test -s src/pronunciation-data/cosyvoice-candidate.json
+      - run: npm test
       - run: npm run build
         env:
           VITE_MANDARIN_VOICE_URL: ${{ vars.MANDARIN_VOICE_URL }}
