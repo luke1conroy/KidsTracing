@@ -1,7 +1,9 @@
 import {useEffect,useRef,useState} from 'react'
+import {voiceEndpoint} from './mandarin-voice-endpoint'
 import {parseCard,type LearningCard} from './mandarin-live-card'
-type Connection={pc:RTCPeerConnection;dc:RTCDataChannel;stream?:MediaStream;abort:AbortController;timer?:ReturnType<typeof setTimeout>;calls:Set<string>}
+type Connection={pc:RTCPeerConnection;dc:RTCDataChannel;stream?:MediaStream;abort:AbortController;timer?:ReturnType<typeof setTimeout>;calls:Set<string>;endpoint:string;token:string;callId?:string}
 function dispose(c:Connection){
+ if(c.callId)void fetch(c.endpoint+'/end',{method:'POST',headers:{'Content-Type':'application/json',Authorization:'Bearer '+c.token},body:JSON.stringify({callId:c.callId}),keepalive:true}).catch(()=>{})
  c.abort.abort();if(c.timer)clearTimeout(c.timer)
  c.dc.onopen=null;c.dc.onmessage=null;c.dc.onclose=null;c.pc.onconnectionstatechange=null;c.pc.ontrack=null
  c.stream?.getTracks().forEach(t=>t.stop());c.dc.close();c.pc.close()
@@ -15,7 +17,9 @@ export function LiveTutor(){
  const [cards,setCards]=useState<LearningCard[]>([])
  const connection=useRef<Connection|null>(null)
  const player=useRef<HTMLAudioElement>(null)
- const enabled=import.meta.env.DEV&&['localhost','127.0.0.1'].includes(location.hostname)
+ const local=import.meta.env.DEV&&['localhost','127.0.0.1'].includes(location.hostname)
+ const endpoint=local?'/api/voice':voiceEndpoint(import.meta.env.VITE_MANDARIN_VOICE_URL)
+ const enabled=!!endpoint
  function stop(message='Conversation ended.'){
   const c=connection.current;connection.current=null
   if(c)dispose(c)
@@ -28,14 +32,14 @@ export function LiveTutor(){
   return()=>{document.removeEventListener('visibilitychange',hide);const c=connection.current;connection.current=null;if(c)dispose(c)}
  },[])
  async function start(){
-  if(!enabled||!consent||!token.trim()||connection.current)return
+  if(!endpoint||!consent||!token.trim()||connection.current)return
   if(!navigator.mediaDevices?.getUserMedia||typeof RTCPeerConnection==='undefined'){setStatus('Live microphone or WebRTC is unavailable.');return}
   setState('connecting');setStatus('Connecting to your tutor…');setCards([])
   let c:Connection|undefined
   try{
    const pc=new RTCPeerConnection()
    const dc=pc.createDataChannel('oai-events')
-   const current:Connection={pc,dc,abort:new AbortController(),calls:new Set()}
+   const current:Connection={pc,dc,abort:new AbortController(),calls:new Set(),endpoint,token:token.trim()}
    c=current;connection.current=current
    current.timer=setTimeout(()=>{if(connection.current===current)stop('Five-minute practice session complete.')},300000)
    pc.ontrack=e=>{if(connection.current!==current||!player.current)return;player.current.srcObject=e.streams[0]??new MediaStream([e.track]);void player.current.play().catch(()=>setStatus('Tap the audio player to enable tutor sound.'))}
@@ -74,10 +78,12 @@ export function LiveTutor(){
    for(const track of stream.getAudioTracks()){track.enabled=false;pc.addTrack(track,stream)}
    const offer=await pc.createOffer();await pc.setLocalDescription(offer)
    if(connection.current!==current)return
-   const response=await fetch('/api/voice/session',{method:'POST',headers:{'Content-Type':'application/json',Authorization:'Bearer '+token.trim()},body:JSON.stringify({sdp:offer.sdp}),signal:current.abort.signal})
+   const response=await fetch(endpoint+'/session',{method:'POST',headers:{'Content-Type':'application/json',Authorization:'Bearer '+token.trim()},body:JSON.stringify({sdp:offer.sdp}),signal:current.abort.signal})
    if(!response.ok)throw new Error(response.status===429?'Daily voice session allowance reached.':response.status===401?'Incorrect local access token.':'Voice tutor is not configured or provider connection failed.')
    const data=await response.json()
-   if(typeof data.sdp!=='string')throw new Error('Invalid voice session response.')
+   if(typeof data.sdp!=='string'||typeof data.callId!=='string'||!/^rtc_[A-Za-z0-9_-]+$/.test(data.callId))throw new Error('Invalid voice session response.')
+   current.callId=data.callId
+   if(connection.current!==current){dispose(current);return}
    if(connection.current===current)await pc.setRemoteDescription({type:'answer',sdp:data.sdp})
   }catch(e){if(!c||connection.current===c)stop(e instanceof Error?e.message:'Could not start voice session.')}
  }
@@ -89,10 +95,11 @@ export function LiveTutor(){
  return <section className="lab-card lab-live">
  <div className="lab-kicker">LIVE · BEGINNER MANDARIN</div><h2>Your speaking partner</h2>
  <p>Talk naturally, pause to think, and ask for corrections. Pinyin and English learning cards appear as the tutor responds.</p>
- {!enabled?<p>Live voice is currently a local browser developer preview. Android requires a secure online backend. Use guided Chat offline.</p>:<>
+ {!enabled?<p>Live voice is not configured in this build. A secure tutor backend is required. Use guided Chat offline.</p>:<>
+ {!local&&<p><small>Connected service: {endpoint}</small></p>}
  <p>Online AI voice sends microphone audio to OpenAI and may incur API charges. AI pronunciation feedback can be wrong. Use only when parked or at home.</p>
  <label><input type="checkbox" checked={consent} disabled={state!=='idle'} onChange={e=>setConsent(e.target.checked)}/> I agree to send audio for this session</label>
- <p><label>Local access token <input type="password" autoComplete="off" value={token} disabled={state!=='idle'} onChange={e=>setToken(e.target.value)}/></label></p>
+ <p><label>Tutor access token <input type="password" autoComplete="off" value={token} disabled={state!=='idle'} onChange={e=>setToken(e.target.value)}/></label></p>
  <div className="lab-live-orb" aria-hidden="true">{state==='live'?(muted?'Ⅱ':'●'):state==='connecting'?'…':'○'}</div>
  <p role="status">{status||'Ready for a five-minute conversation'}</p>
  <audio ref={player} autoPlay controls/>
