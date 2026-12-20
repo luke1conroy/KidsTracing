@@ -2,20 +2,26 @@ import {useState} from 'react'
 import {sentences,toneQuestions,toneLabels,sentenceMatches,tileOrder} from './mandarin-drills'
 import {canPronounce,playPronunciation} from './pronunciation'
 
-export function ToneDrill({onAnswer}:{onAnswer:(correct:boolean,expected:number,selected:number)=>void}){
+function prioritiseTones(errors:Record<string,number>){
+ const weight=(tone:number)=>Object.entries(errors).reduce((sum,[pair,count])=>sum+(pair.startsWith(tone+':')?count:0),0)
+ return [...toneQuestions].sort((a,b)=>weight(b.tone)-weight(a.tone))
+}
+
+export function ToneDrill({onAnswer,toneErrors}:{toneErrors:Record<string,number>;onAnswer:(correct:boolean,expected:number,selected:number)=>void}){
  const [index,setIndex]=useState(0)
  const [answer,setAnswer]=useState<number|null>(null)
  const [correct,setCorrect]=useState(0)
  const [finished,setFinished]=useState(false)
- const q=toneQuestions[index]
- if(finished)return <section className="lab-card"><h2>Session complete</h2><p>{correct} of {toneQuestions.length} correct</p><button onClick={()=>{setIndex(0);setAnswer(null);setCorrect(0);setFinished(false)}}>Practise again</button></section>
+ const [questions,setQuestions]=useState(()=>prioritiseTones(toneErrors))
+ const q=questions[index]
+ if(finished)return <section className="lab-card"><h2>Session complete</h2><p>{correct} of {questions.length} correct</p><button onClick={()=>{setQuestions(prioritiseTones(toneErrors));setIndex(0);setAnswer(null);setCorrect(0);setFinished(false)}}>Practise again</button></section>
  return <section className="lab-card">
-  <small>Tone recognition · {index+1}/{toneQuestions.length}</small>
+  <small>Tone recognition · {index+1}/{questions.length}</small>
   <h2 lang="zh-Latn-pinyin">{q.pinyin}</h2>
   <p>Which tone does the pinyin mark represent?</p>
   {canPronounce(q.hanzi,'zh')&&<button onClick={()=>void playPronunciation(q.hanzi,'zh')}>Listen</button>}
   <div className="lab-actions">{toneLabels.map((label,i)=><button key={i} disabled={answer!==null} onClick={()=>{setAnswer(i);onAnswer(i===q.tone,q.tone,i);if(i===q.tone)setCorrect(n=>n+1)}}>{label}</button>)}</div>
-  {answer!==null&&<div role="status"><p>{answer===q.tone?'Correct!':'Correct answer: '+toneLabels[q.tone]}</p><p lang="zh-Hans">{q.hanzi} · <span lang="en">{q.meaning}</span></p><button onClick={()=>{if(index===toneQuestions.length-1)setFinished(true);else{setIndex(i=>i+1);setAnswer(null)}}}>Next</button></div>}
+  {answer!==null&&<div role="status"><p>{answer===q.tone?'Correct!':'Correct answer: '+toneLabels[q.tone]}</p><p lang="zh-Hans">{q.hanzi} · <span lang="en">{q.meaning}</span></p><button onClick={()=>{if(index===questions.length-1)setFinished(true);else{setIndex(i=>i+1);setAnswer(null)}}}>Next</button></div>}
   <p>Third tone is often low in connected speech. This drill tests written tone recognition, not spoken accuracy.</p>
  </section>
 }
