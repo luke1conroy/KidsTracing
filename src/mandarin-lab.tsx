@@ -2,6 +2,7 @@ import {useEffect,useState} from 'react'
 import {guidedCharacters,guidedWords} from './chinese-practice'
 import {canPronounce,playPronunciation,stopPronunciation} from './pronunciation'
 import './mandarin-lab.css'
+import {ToneDrill,SentenceDrill} from './mandarin-drill-ui'
 
 const deck=[...guidedWords,...guidedCharacters]
 type Review={due:number;interval:number;attempts:number;correct:number}
@@ -20,6 +21,7 @@ function load():Progress{
 }
 export function MandarinLab({onExit}:{onExit:()=>void}){
  const [progress,setProgress]=useState(load)
+ const [mode,setMode]=useState<'recall'|'tones'|'sentences'>('recall')
  const [now,setNow]=useState(Date.now)
  const [revealedId,setRevealedId]=useState<string|null>(null)
  const [direction,setDirection]=useState<'english'|'chinese'>('english')
@@ -47,6 +49,8 @@ export function MandarinLab({onExit}:{onExit:()=>void}){
  }
  return <main className="mandarin-lab">
   <header><button type="button" onClick={onExit}>‹ KidsTracing</button><h1>Mandarin Lab</h1></header>
+  <nav aria-label="Learning activity">{([["recall","Vocabulary"],["tones","Tones"],["sentences","Sentences"]] as const).map(([id,label])=><button key={id} aria-pressed={mode===id} onClick={()=>{stopPronunciation();setMode(id)}}>{label}</button>)}</nav>
+  {mode==='tones'?<ToneDrill/>:mode==='sentences'?<SentenceDrill/>:<>
   <p>Recall the answer aloud before revealing it. Rate yourself to schedule your next review.</p>
   <div className="lab-stats"><span>Studied: {Object.keys(progress).length}/{deck.length}</span><span>Due: {due.length}</span><span>New: {fresh.length}</span></div>
   <nav aria-label="Recall direction">
@@ -62,6 +66,7 @@ export function MandarinLab({onExit}:{onExit:()=>void}){
    {revealed&&<div className="lab-actions"><button onClick={()=>grade(false)}>Again · 1 min</button><button onClick={()=>grade(true)}>Got it</button></div>}
   </section>:<section className="lab-card"><h2>All caught up</h2><p>Come back when your next review is due.</p></section>}
   <p>Self-rated recall, not automatic pronunciation scoring. Progress stays on this device.</p>
+  </>}
   {storageHint&&<p role="status">{storageHint}</p>}
  </main>
 }
