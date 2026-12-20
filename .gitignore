@@ -4,3 +4,9 @@ dist/
 android/.gradle/
 android/local.properties
 
+
+server/bin/
+server/obj/
+.env
+.env.*
+!.env.example
