@@ -17,8 +17,8 @@ var accessToken = Environment.GetEnvironmentVariable("MANDARIN_TUTOR_TOKEN");
 var model = Environment.GetEnvironmentVariable("MANDARIN_TUTOR_MODEL");
 var gate = new SemaphoreSlim(1);
 var limit = int.TryParse(Environment.GetEnvironmentVariable("MANDARIN_TUTOR_DAILY_LIMIT"), out var configuredLimit) ? Math.Clamp(configuredLimit, 0, 100) : 0;
-var quotaDay = DateOnly.FromDateTime(DateTime.UtcNow);
-var requests = 0;
+var quotaDirectory = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "MandarinLab");
+var quotaFile = Path.Combine(quotaDirectory, "quota.json");
 app.MapGet("/health", () => Results.Ok(new { configured = !string.IsNullOrWhiteSpace(apiKey) && !string.IsNullOrWhiteSpace(accessToken) && !string.IsNullOrWhiteSpace(model) }));
 app.MapPost("/api/tutor", async (TutorRequest input, HttpContext context, IHttpClientFactory factory, CancellationToken ct) => {
     if (string.IsNullOrWhiteSpace(apiKey) || string.IsNullOrWhiteSpace(accessToken) || string.IsNullOrWhiteSpace(model))
@@ -34,10 +34,22 @@ app.MapPost("/api/tutor", async (TutorRequest input, HttpContext context, IHttpC
         return Results.BadRequest(new { error = "Conversation history exceeds limits." });
     if (!await gate.WaitAsync(0, ct)) return Results.StatusCode(429);
     try {
-        var today = DateOnly.FromDateTime(DateTime.UtcNow);
-        if (today != quotaDay) { quotaDay = today; requests = 0; }
-        if (requests >= limit) return Results.Problem("Local daily request limit reached or disabled.", statusCode:429);
-        requests++;
+        if (limit == 0) return Results.Problem("Tutor requests disabled.", statusCode:429);
+        try {
+            Directory.CreateDirectory(quotaDirectory);
+            var today = DateOnly.FromDateTime(DateTime.UtcNow);
+            var quota = File.Exists(quotaFile)
+                ? JsonSerializer.Deserialize<Quota>(await File.ReadAllTextAsync(quotaFile, ct)) ?? throw new JsonException()
+                : new Quota(today, 0);
+            if (quota.Day > today || quota.Requests < 0) throw new JsonException();
+            var used = quota.Day == today ? quota.Requests : 0;
+            if (used >= limit) return Results.Problem("Local daily request limit reached.", statusCode:429);
+            var temporary = quotaFile + ".tmp";
+            await File.WriteAllTextAsync(temporary, JsonSerializer.Serialize(new Quota(today, used + 1)), ct);
+            File.Move(temporary, quotaFile, true);
+        } catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or JsonException) {
+            return Results.Problem("Cannot verify daily allowance. Requests blocked.", statusCode:503);
+        }
         using var request = new HttpRequestMessage(HttpMethod.Post, "v1/responses");
         request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", apiKey);
         request.Content = JsonContent.Create(new {
@@ -67,3 +79,5 @@ app.MapPost("/api/tutor", async (TutorRequest input, HttpContext context, IHttpC
 app.Run();
 record TutorRequest(string? Message, TutorTurn[]? History);
 record TutorTurn(string? Role, string? Text);
+
+record Quota(DateOnly Day, int Requests);
