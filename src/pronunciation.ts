@@ -5,7 +5,9 @@ const clipTables = import.meta.glob<Record<string, string>>('./pronunciation-dat
  import: 'default',
 })
 const adultTables=import.meta.glob<Record<string,string>>('./pronunciation-data/adult-*.json',{eager:true,import:'default'})
-const clips = Object.assign(Object.create(null) as Record<string, string>, ...Object.values(adultTables), ...Object.values(clipTables))
+const cosyTables=import.meta.glob<Record<string,string>>('./pronunciation-data/cosyvoice-*.json',{eager:true,import:'default'})
+export const hasCosyVoice=Object.keys(cosyTables).length>0
+const clips = Object.assign(Object.create(null) as Record<string, string>, ...Object.values(adultTables), ...Object.values(clipTables), ...Object.values(cosyTables))
 let active: HTMLAudioElement | undefined
 
 function clipFor(text:string,language:PronunciationLanguage){
