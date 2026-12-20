@@ -2,7 +2,7 @@ import {useState} from 'react'
 import {sentences,toneQuestions,toneLabels,sentenceMatches,tileOrder} from './mandarin-drills'
 import {canPronounce,playPronunciation} from './pronunciation'
 
-export function ToneDrill(){
+export function ToneDrill({onAnswer}:{onAnswer:(correct:boolean)=>void}){
  const [index,setIndex]=useState(0)
  const [answer,setAnswer]=useState<number|null>(null)
  const [correct,setCorrect]=useState(0)
@@ -14,13 +14,13 @@ export function ToneDrill(){
   <h2 lang="zh-Latn-pinyin">{q.pinyin}</h2>
   <p>Which tone does the pinyin mark represent?</p>
   {canPronounce(q.hanzi,'zh')&&<button onClick={()=>void playPronunciation(q.hanzi,'zh')}>Listen</button>}
-  <div className="lab-actions">{toneLabels.map((label,i)=><button key={i} disabled={answer!==null} onClick={()=>{setAnswer(i);if(i===q.tone)setCorrect(n=>n+1)}}>{label}</button>)}</div>
+  <div className="lab-actions">{toneLabels.map((label,i)=><button key={i} disabled={answer!==null} onClick={()=>{setAnswer(i);onAnswer(i===q.tone);if(i===q.tone)setCorrect(n=>n+1)}}>{label}</button>)}</div>
   {answer!==null&&<div role="status"><p>{answer===q.tone?'Correct!':'Correct answer: '+toneLabels[q.tone]}</p><p lang="zh-Hans">{q.hanzi} · <span lang="en">{q.meaning}</span></p><button onClick={()=>{if(index===toneQuestions.length-1)setFinished(true);else{setIndex(i=>i+1);setAnswer(null)}}}>Next</button></div>}
   <p>Third tone is often low in connected speech. This drill tests written tone recognition, not spoken accuracy.</p>
  </section>
 }
 
-export function SentenceDrill(){
+export function SentenceDrill({onAnswer}:{onAnswer:(correct:boolean)=>void}){
  const [index,setIndex]=useState(0)
  const [chosen,setChosen]=useState<number[]>([])
  const [checked,setChecked]=useState(false)
@@ -36,7 +36,7 @@ export function SentenceDrill(){
   <p>Tap the Chinese words in order.</p>
   <div className="lab-answer" aria-label="Your sentence">{chosen.length?chosen.map((id,i)=><button lang="zh-Hans" key={id} disabled={checked} onClick={()=>setChosen(ids=>ids.filter((_,j)=>j!==i))}>{q.tokens[id]}</button>):<span>Build your sentence here</span>}</div>
   <div className="lab-actions">{order.map(id=><button lang="zh-Hans" key={id} disabled={checked||chosen.includes(id)} onClick={()=>setChosen(ids=>[...ids,id])}>{q.tokens[id]}</button>)}</div>
-  {!checked?<div className="lab-actions"><button onClick={()=>setChosen([])}>Clear</button><button disabled={chosen.length!==q.tokens.length} onClick={()=>{setChecked(true);if(matches)setScore(n=>n+1)}}>Check</button></div>:<div role="status"><p>{matches?'Correct!':'Not quite. Here is the target sentence:'}</p><p className="lab-hanzi" lang="zh-Hans">{q.tokens.join('')}</p><p lang="zh-Latn-pinyin">{q.pinyin}</p><p>{q.pattern}</p><button onClick={()=>{if(index===sentences.length-1)setFinished(true);else{setIndex(i=>i+1);setChosen([]);setChecked(false)}}}>Next</button></div>}
+  {!checked?<div className="lab-actions"><button onClick={()=>setChosen([])}>Clear</button><button disabled={chosen.length!==q.tokens.length} onClick={()=>{setChecked(true);onAnswer(matches);if(matches)setScore(n=>n+1)}}>Check</button></div>:<div role="status"><p>{matches?'Correct!':'Not quite. Here is the target sentence:'}</p><p className="lab-hanzi" lang="zh-Hans">{q.tokens.join('')}</p><p lang="zh-Latn-pinyin">{q.pinyin}</p><p>{q.pattern}</p><button onClick={()=>{if(index===sentences.length-1)setFinished(true);else{setIndex(i=>i+1);setChosen([]);setChecked(false)}}}>Next</button></div>}
   <p>Say the completed sentence aloud. Other natural translations may exist; this exercise practises the target pattern.</p>
  </section>
 }
