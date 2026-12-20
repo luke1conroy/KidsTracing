@@ -54,8 +54,13 @@ jobs:
         run: |
           sudo apt-get update
           sudo apt-get install -y ffmpeg sox libsox-dev
-          git clone --recursive --depth 1 https://github.com/FunAudioLLM/CosyVoice.git "$RUNNER_TEMP/CosyVoice"
+          git clone https://github.com/FunAudioLLM/CosyVoice.git "$RUNNER_TEMP/CosyVoice"
+          git -C "$RUNNER_TEMP/CosyVoice" checkout 06becc8476ae40d1cb9afe8143e7311e650a301c
+          git -C "$RUNNER_TEMP/CosyVoice" submodule update --init --recursive
           git -C "$RUNNER_TEMP/CosyVoice" rev-parse HEAD
+          python -m pip install "setuptools<81" wheel
+          printf "setuptools<81\n" > "$RUNNER_TEMP/build-constraints.txt"
+          export PIP_BUILD_CONSTRAINT="$RUNNER_TEMP/build-constraints.txt"
           python -m pip install -r "$RUNNER_TEMP/CosyVoice/requirements.txt"
           python -m pip install huggingface_hub
           python -c "from huggingface_hub import snapshot_download; snapshot_download('FunAudioLLM/CosyVoice-300M-SFT',local_dir='$RUNNER_TEMP/CosyVoice/pretrained_models/CosyVoice-300M-SFT')"
