@@ -14,7 +14,7 @@ checkout, model = args.checkout.resolve(), args.model.resolve()
 sys.path[:0] = [str(checkout), str(checkout/'third_party/Matcha-TTS')]
 os.chdir(checkout)
 import torch
-import torchaudio
+import wave
 from cosyvoice.cli.cosyvoice import AutoModel
 
 torch.set_num_threads(min(4, os.cpu_count() or 1))
@@ -63,11 +63,16 @@ for (lang,text),speaker in items.items():
         with torch.inference_mode():
             parts=[part['tts_speech'].detach().cpu() for part in tts.inference_sft(text,speaker,stream=False,speed=.78 if slow else 1.0)]
         if not parts: raise RuntimeError(f'No speech: {key}')
-        wave=torch.cat(parts,dim=-1)
-        if not .12 < wave.shape[-1]/tts.sample_rate < 35: raise RuntimeError(f'Unexpected duration: {key}')
+        samples_tensor=torch.cat(parts,dim=-1)
+        if not .12 < samples_tensor.shape[-1]/tts.sample_rate < 35: raise RuntimeError(f'Unexpected duration: {key}')
         with tempfile.TemporaryDirectory() as work:
             wav=Path(work)/'clip.wav'
-            torchaudio.save(str(wav),wave,tts.sample_rate)
+            pcm=(samples_tensor.clamp(-1,1)*32767).to(torch.int16).contiguous().numpy().astype('<i2').tobytes()
+            with wave.open(str(wav),'wb') as out:
+                out.setnchannels(1)
+                out.setsampwidth(2)
+                out.setframerate(tts.sample_rate)
+                out.writeframes(pcm)
             audio=subprocess.check_output(['ffmpeg','-hide_banner','-loglevel','error','-i',str(wav),'-ac','1','-c:a','libmp3lame','-b:a','64k','-f','mp3','pipe:1'])
         if len(audio)<400: raise RuntimeError(f'Invalid MP3: {key}')
         clips[key]=base64.b64encode(audio).decode()
