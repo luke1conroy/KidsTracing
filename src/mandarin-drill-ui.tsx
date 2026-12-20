@@ -26,23 +26,24 @@ export function ToneDrill({onAnswer,toneErrors}:{toneErrors:Record<string,number
  </section>
 }
 
-export function SentenceDrill({onAnswer}:{onAnswer:(correct:boolean)=>void}){
+export function SentenceDrill({onAnswer,grammarErrors}:{grammarErrors:Record<string,number>;onAnswer:(correct:boolean,pattern:string)=>void}){
  const [index,setIndex]=useState(0)
  const [chosen,setChosen]=useState<number[]>([])
  const [checked,setChecked]=useState(false)
  const [score,setScore]=useState(0)
  const [finished,setFinished]=useState(false)
- const q=sentences[index]
+ const [questions,setQuestions]=useState(()=>[...sentences].sort((a,b)=>(grammarErrors[b.pattern]??0)-(grammarErrors[a.pattern]??0)))
+ const q=questions[index]
  const order=tileOrder(q.tokens.length,index+1)
  const matches=sentenceMatches(q.tokens,chosen.map(i=>q.tokens[i]))
- if(finished)return <section className="lab-card"><h2>Session complete</h2><p>{score} of {sentences.length} correct on the first submitted attempt.</p><button onClick={()=>{setIndex(0);setChosen([]);setChecked(false);setScore(0);setFinished(false)}}>Practise again</button></section>
+ if(finished)return <section className="lab-card"><h2>Session complete</h2><p>{score} of {questions.length} correct on the first submitted attempt.</p><button onClick={()=>{setQuestions([...sentences].sort((a,b)=>(grammarErrors[b.pattern]??0)-(grammarErrors[a.pattern]??0)));setIndex(0);setChosen([]);setChecked(false);setScore(0);setFinished(false)}}>Practise again</button></section>
  return <section className="lab-card">
-  <small>Sentence builder · {index+1}/{sentences.length}</small>
+  <small>Sentence builder · {index+1}/{questions.length}</small>
   <h2>{q.english}</h2>
   <p>Tap the Chinese words in order.</p>
   <div className="lab-answer" aria-label="Your sentence">{chosen.length?chosen.map((id,i)=><button lang="zh-Hans" key={id} disabled={checked} onClick={()=>setChosen(ids=>ids.filter((_,j)=>j!==i))}>{q.tokens[id]}</button>):<span>Build your sentence here</span>}</div>
   <div className="lab-actions">{order.map(id=><button lang="zh-Hans" key={id} disabled={checked||chosen.includes(id)} onClick={()=>setChosen(ids=>[...ids,id])}>{q.tokens[id]}</button>)}</div>
-  {!checked?<div className="lab-actions"><button onClick={()=>setChosen([])}>Clear</button><button disabled={chosen.length!==q.tokens.length} onClick={()=>{setChecked(true);onAnswer(matches);if(matches)setScore(n=>n+1)}}>Check</button></div>:<div role="status"><p>{matches?'Correct!':'Not quite. Here is the target sentence:'}</p><p className="lab-hanzi" lang="zh-Hans">{q.tokens.join('')}</p><p lang="zh-Latn-pinyin">{q.pinyin}</p><p>{q.pattern}</p><button onClick={()=>{if(index===sentences.length-1)setFinished(true);else{setIndex(i=>i+1);setChosen([]);setChecked(false)}}}>Next</button></div>}
+  {!checked?<div className="lab-actions"><button onClick={()=>setChosen([])}>Clear</button><button disabled={chosen.length!==q.tokens.length} onClick={()=>{setChecked(true);onAnswer(matches,q.pattern);if(matches)setScore(n=>n+1)}}>Check</button></div>:<div role="status"><p>{matches?'Correct!':'Not quite. Here is the target sentence:'}</p><p className="lab-hanzi" lang="zh-Hans">{q.tokens.join('')}</p><p lang="zh-Latn-pinyin">{q.pinyin}</p><p>{q.pattern}</p><button onClick={()=>{if(index===questions.length-1)setFinished(true);else{setIndex(i=>i+1);setChosen([]);setChecked(false)}}}>Next</button></div>}
   <p>Say the completed sentence aloud. Other natural translations may exist; this exercise practises the target pattern.</p>
  </section>
 }
