@@ -43,7 +43,10 @@ jobs:
       - name: Verify preinstalled Android SDK
         run: |
           test -d "$ANDROID_HOME/platforms"
-          sdkmanager --version
+          manager="$(find "$ANDROID_HOME/cmdline-tools" -type f -path '*/bin/sdkmanager' | sort -V | tail -n 1)"
+          test -n "$manager"
+          "$manager" --version
+          echo "$(dirname "$manager")" >> "$GITHUB_PATH"
           ls "$ANDROID_HOME/platforms"
       - run: npm ci
       - run: npm run build
