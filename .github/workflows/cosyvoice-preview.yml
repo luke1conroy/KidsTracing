@@ -6,6 +6,11 @@ on:
     paths:
       - 'scripts/generate-cosyvoice-audio.py'
       - 'src/mandarin-lab.tsx'
+      - 'src/mandarin-quiz.tsx'
+      - 'src/mandarin-adult-vocabulary.ts'
+      - 'src/mandarin.ts'
+      - 'src/mandarin-drills.ts'
+      - 'src/mandarin-scenarios.ts'
       - 'src/mandarin-lab.css'
       - 'src/pronunciation.ts'
       - '.github/workflows/cosyvoice-preview.yml'
@@ -48,7 +53,7 @@ jobs:
           path: |
             src/pronunciation-data/cosyvoice-candidate.json
             voice-review
-          key: cosyvoice-sft-v1-${{ hashFiles('scripts/generate-cosyvoice-audio.py','src/mandarin.ts','src/mandarin-scenarios.ts','src/mandarin-drills.ts','src/pronunciation-data/clips-*.json') }}
+          key: cosyvoice-sft-v1-${{ hashFiles('scripts/generate-cosyvoice-audio.py','src/mandarin.ts','src/mandarin-adult-vocabulary.ts','src/mandarin-scenarios.ts','src/mandarin-drills.ts','src/pronunciation-data/clips-*.json') }}
       - name: Install CosyVoice and download public SFT model
         if: steps.audio-cache.outputs.cache-hit != 'true'
         run: |
