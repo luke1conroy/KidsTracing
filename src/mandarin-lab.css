@@ -12,3 +12,28 @@
 
 .lab-answer { min-height: 65px; padding: 12px; border: 1px dashed #536a83; border-radius: 10px; display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 8px; }
 .mandarin-lab button:disabled { opacity: .5; cursor: default; }
+
+.mandarin-lab { --lab-ink:#17352f; --lab-accent:#146c58; --lab-muted:#536c65; max-width:760px; text-align:left; color:var(--lab-ink); background:#f2f7f5; min-height:100dvh; padding:16px; box-sizing:border-box; }
+.mandarin-lab header { justify-content:space-between; gap:8px; }
+.mandarin-lab header h1 { font-size:1.55rem; }
+.mandarin-lab nav { justify-content:flex-start; flex-wrap:nowrap; overflow-x:auto; padding:4px 0 8px; gap:8px; }
+.mandarin-lab nav button { flex-shrink:0; white-space:nowrap; }
+.mandarin-lab button { border-color:#c3d8d0; color:var(--lab-ink); border-radius:12px; }
+.mandarin-lab button[aria-pressed=true],.mandarin-lab .lab-primary { background:var(--lab-accent); color:white; border-color:var(--lab-accent); }
+.mandarin-lab .lab-card { border:1px solid #dce8e2; padding:20px; border-radius:22px; box-shadow:0 6px 24px #17352f0a; color:var(--lab-ink); }
+.mandarin-lab .lab-card h2 { font-size:1.6rem; margin:8px 0; }
+.mandarin-lab .lab-hanzi { font-size:1.65rem; line-height:1.5; margin:4px 0; }
+.mandarin-lab .lab-pinyin { display:block; font-size:1.2rem; line-height:1.55; color:var(--lab-accent); font-weight:700; margin:0 0 4px; }
+.mandarin-lab .lab-kicker { font-size:.75rem; font-weight:750; letter-spacing:.08em; color:var(--lab-muted); }
+.mandarin-lab .lab-bubble { background:#e9f4ef; border-radius:18px 18px 18px 4px; padding:16px; margin:14px 0; }
+.mandarin-lab .lab-bubble p { margin:6px 0; }
+.mandarin-lab .lab-feedback { background:#f0f7f3; }
+.mandarin-lab .lab-replies { display:grid; gap:10px; }
+.mandarin-lab .lab-replies button { text-align:left; padding:12px 16px; }
+.mandarin-lab .lab-actions { justify-content:flex-start; gap:8px; }
+.mandarin-lab .lab-actions button:last-child:not([aria-pressed=true]) { background:white; color:var(--lab-ink); }
+.mandarin-lab progress { width:100%; accent-color:var(--lab-accent); }
+.mandarin-lab .lab-skill { border-top:1px solid #dce8e2; padding:12px 0; }
+.mandarin-lab input:not([type=checkbox]),.mandarin-lab textarea,.mandarin-lab select { box-sizing:border-box; max-width:100%; padding:10px; border:1px solid #c3d8d0; border-radius:10px; font:inherit; }
+.mandarin-lab .lab-chat-turn { border-radius:16px; background:#e9f4ef; padding:14px; margin:10px 0; white-space:pre-wrap; overflow-wrap:anywhere; }
+@media(max-width:420px){.mandarin-lab{padding:10px}.mandarin-lab .lab-card{padding:15px}.mandarin-lab header h1{font-size:1.25rem}.mandarin-lab header button{padding:8px;font-size:.85rem}}
