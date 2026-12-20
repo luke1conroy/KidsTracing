@@ -8,7 +8,7 @@ Updated 2026-12-20. Development branch: `feature/mandarin-lab`; draft PR #3. Thi
 | CosyVoice replacement | Review samples generated; replacement APK pending | #5 |
 | Mixed quizzes and mistake revision | Implemented; initial web validation passed | #6 |
 | Score history, topics, levels, study mode and streaks | Committed; latest validation pending | #6 |
-| Expanded vocabulary and structured curriculum | 124 entries; new audio generator coverage committed; validation pending | #6 |
+| Expanded vocabulary and structured curriculum | 156 entries; new audio generator coverage committed; validation pending | #6 |
 | Progress dashboard integration | Committed; validation pending | #6 |
 | Live voice tutor | Implemented in preview; deployment and device testing pending | #4 |
 
@@ -27,3 +27,6 @@ Validate quiz dashboard and expanded audio; continue structured curriculum. Keep
 - Seven selectable beginner modules; topic passes recorded at 80% with at least four answered questions. Not a fluency or mastery certification.
 - Audio skips excluded from scored totals. Latest changes pending validation.
 - Web and tutor checks passed for audio-generator commit f074b38; Android build and CosyVoice generation still pending.
+
+- Per-question spaced repetition committed; validation pending.
+- Added 32 adult vocabulary entries for transport, time, feelings and directions. Audio generation and device verification pending.
