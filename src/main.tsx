@@ -10,6 +10,7 @@ import {shapes} from './shapes'
 import {canPronounce,playPronunciation,stopPronunciation} from './pronunciation'
 import {celebrate,prepareCelebration,stopPendingCelebration} from './celebration'
 import './style.css'
+import {MandarinLab} from './mandarin-lab'
 
 type Exercise=`letter${string}`|'shapes'|'chinese'|'numbers'
 const licenseDownload='data:text/plain;charset=utf-8,'+encodeURIComponent(mandarinLicense)
@@ -23,7 +24,7 @@ function readCompletions():Record<string,true>{
   return Object.fromEntries(Object.entries(saved).filter(([id,value])=>/^(letters|numbers|shapes|chinese):/.test(id)&&value===true))
  }catch{return {}}
 }
-function App(){
+function App({onAdultMode}:{onAdultMode:()=>void}){
  const el=useRef<SVGSVGElement>(null)
  const dialog=useRef<HTMLDialogElement>(null)
  const deckRail=useRef<HTMLDivElement>(null)
@@ -150,6 +151,7 @@ function App(){
  return <main className={isChinese?'chinese-mode':undefined}>
   <header className="controls">
    <div className="badge">✏️ KidsTracing</div>
+   <button type="button" onClick={()=>{reset();onAdultMode()}}>Mandarin Lab</button>
    <button className="sound" type="button" aria-label="Celebration sound" aria-pressed={sound} onClick={()=>{if(!sound)prepareCelebration();else stopPendingCelebration();setSound(!sound)}}>Sound {sound?'on':'off'}</button>
   </header>
   <nav className="sections" aria-label="Choose an exercise">
@@ -228,5 +230,9 @@ function App(){
   </dialog>
  </main>
 }
-createRoot(document.getElementById('root')!).render(<App/>)
+function FamilyLearning(){
+ const [adult,setAdult]=useState(false)
+ return adult?<MandarinLab onExit={()=>setAdult(false)}/>:<App onAdultMode={()=>setAdult(true)}/>
+}
+createRoot(document.getElementById('root')!).render(<FamilyLearning/>)
 
