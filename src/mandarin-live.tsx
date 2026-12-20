@@ -1,15 +1,6 @@
 import {useEffect,useRef,useState} from 'react'
-type LearningCard={hanzi:string;pinyin:string;english:string;correction:string;learnerHanzi:string;learnerPinyin:string}
+import {parseCard,type LearningCard} from './mandarin-live-card'
 type Connection={pc:RTCPeerConnection;dc:RTCDataChannel;stream?:MediaStream;abort:AbortController;timer?:ReturnType<typeof setTimeout>;calls:Set<string>}
-function parseCard(raw:string):LearningCard|null{
- try{
-  const c=JSON.parse(raw) as LearningCard
-  const fields=['hanzi','pinyin','english','correction','learnerHanzi','learnerPinyin'] as const
-  if(!c||!fields.every(k=>typeof c[k]==='string'&&c[k].length<=2000)||!c.hanzi.trim()||!c.pinyin.trim()||!c.english.trim())return null
-  if(c.learnerHanzi.trim()&&!c.learnerPinyin.trim())return null
-  return c
- }catch{return null}
-}
 function dispose(c:Connection){
  c.abort.abort();if(c.timer)clearTimeout(c.timer)
  c.dc.onopen=null;c.dc.onmessage=null;c.dc.onclose=null;c.pc.onconnectionstatechange=null;c.pc.ontrack=null
