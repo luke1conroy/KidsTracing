@@ -33,3 +33,9 @@ Validate quiz dashboard and expanded audio; continue structured curriculum. Keep
 
 ## Verified CosyVoice build
 - Run 50657515049 passed at f074b38. [APK ZIP](https://github.com/luke1conroy/KidsTracing/actions/runs/50657515049/artifacts/17379617922). Contains 124 vocabulary entries, not later spaced repetition or 156-entry expansion. Device and native pronunciation checks remain open.
+
+## Combined release validation
+- Commit 86954d8: [standard validation run 50662681604](https://github.com/luke1conroy/KidsTracing/actions/runs/50662681604) passed web, tutor and Android jobs.
+- [CosyVoice run 50662681603](https://github.com/luke1conroy/KidsTracing/actions/runs/50662681603) is generating the full offline pack; APK not yet verified.
+- Audio cache now includes adult vocabulary and the candidate workflow triggers on curriculum changes.
+- Avoid further audio-source changes until the candidate finishes, to avoid cancelling the active build.
