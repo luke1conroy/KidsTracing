@@ -2,7 +2,7 @@ import {useState} from 'react'
 import {sentences,toneQuestions,toneLabels,sentenceMatches,tileOrder} from './mandarin-drills'
 import {canPronounce,playPronunciation} from './pronunciation'
 
-export function ToneDrill({onAnswer}:{onAnswer:(correct:boolean)=>void}){
+export function ToneDrill({onAnswer}:{onAnswer:(correct:boolean,expected:number,selected:number)=>void}){
  const [index,setIndex]=useState(0)
  const [answer,setAnswer]=useState<number|null>(null)
  const [correct,setCorrect]=useState(0)
@@ -14,7 +14,7 @@ export function ToneDrill({onAnswer}:{onAnswer:(correct:boolean)=>void}){
   <h2 lang="zh-Latn-pinyin">{q.pinyin}</h2>
   <p>Which tone does the pinyin mark represent?</p>
   {canPronounce(q.hanzi,'zh')&&<button onClick={()=>void playPronunciation(q.hanzi,'zh')}>Listen</button>}
-  <div className="lab-actions">{toneLabels.map((label,i)=><button key={i} disabled={answer!==null} onClick={()=>{setAnswer(i);onAnswer(i===q.tone);if(i===q.tone)setCorrect(n=>n+1)}}>{label}</button>)}</div>
+  <div className="lab-actions">{toneLabels.map((label,i)=><button key={i} disabled={answer!==null} onClick={()=>{setAnswer(i);onAnswer(i===q.tone,q.tone,i);if(i===q.tone)setCorrect(n=>n+1)}}>{label}</button>)}</div>
   {answer!==null&&<div role="status"><p>{answer===q.tone?'Correct!':'Correct answer: '+toneLabels[q.tone]}</p><p lang="zh-Hans">{q.hanzi} · <span lang="en">{q.meaning}</span></p><button onClick={()=>{if(index===toneQuestions.length-1)setFinished(true);else{setIndex(i=>i+1);setAnswer(null)}}}>Next</button></div>}
   <p>Third tone is often low in connected speech. This drill tests written tone recognition, not spoken accuracy.</p>
  </section>
