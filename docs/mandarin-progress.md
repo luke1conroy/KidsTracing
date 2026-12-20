@@ -8,8 +8,8 @@ Updated 2026-12-20. Development branch: `feature/mandarin-lab`; draft PR #3. Thi
 | CosyVoice replacement | Review samples generated; replacement APK pending | #5 |
 | Mixed quizzes and mistake revision | Implemented; initial web validation passed | #6 |
 | Score history, topics, levels, study mode and streaks | Committed; latest validation pending | #6 |
-| Expanded vocabulary and structured curriculum | Planned | #6 |
-| Progress dashboard integration | Planned | #6 |
+| Expanded vocabulary and structured curriculum | 124 entries; new audio generator coverage committed; validation pending | #6 |
+| Progress dashboard integration | Committed; validation pending | #6 |
 | Live voice tutor | Implemented in preview; deployment and device testing pending | #4 |
 
 ## Release gates
@@ -21,4 +21,4 @@ Updated 2026-12-20. Development branch: `feature/mandarin-lab`; draft PR #3. Thi
 - [ ] Update README with verified APK link.
 
 ## Next
-Integrate quiz history into the Progress screen, then expand the curriculum. Keep offline lessons free and avoid paid provisioning without approval.
+Validate quiz dashboard and expanded audio; continue structured curriculum. Keep offline lessons free and avoid paid provisioning without approval.
