@@ -91,3 +91,7 @@ The successful CI build verifies compilation and automated tests, not device beh
 ### Download Mandarin Lab Android preview
 
 [Download the latest verified preview APK (ZIP)](https://github.com/luke1conroy/KidsTracing/actions/runs/50625082280/artifacts/17365358916) — built 20 December 2026; expires 3 January 2027. Sign in to GitHub, extract `app-debug.apk`, and install alongside KidsTracing. For newer builds, see [Mandarin Lab validation runs](https://github.com/luke1conroy/KidsTracing/actions/workflows/mandarin-validation.yml?query=branch%3Afeature%2Fmandarin-lab). Device testing remains outstanding.
+
+### Drive & listen (development preview)
+
+While parked, choose a learner, open **Drive & listen**, connect Bluetooth and select 10, 20, 30 or 45 minutes. The lesson automatically plays bundled Mandarin vocabulary twice with pauses and English meanings if bundled English audio or a local English system voice is available. Previously missed vocabulary is prioritised where present in the audio deck. No microphone, scoring, or interaction is required. Stop before leaving the activity. Do not operate the app while driving. Android background playback, screen lock, Bluetooth routing and audio interruptions require device testing; this is not Android Auto integration. The previously linked APK predates this feature. Check the validation runs for a newer successful build.
