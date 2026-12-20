@@ -11,7 +11,12 @@ builder.Services.AddHttpClient("tutor", c => {
     c.BaseAddress = new Uri("https://api.openai.com/");
     c.Timeout = TimeSpan.FromSeconds(45);
 });
+builder.Services.AddSingleton<VoiceCallGuard>();
+builder.Services.AddHostedService<VoiceCallGuard>(sp => sp.GetRequiredService<VoiceCallGuard>());
+var remoteVoice = Environment.GetEnvironmentVariable("MANDARIN_ANDROID_VOICE") == "1";
+if (remoteVoice) builder.Services.AddCors(o => o.AddPolicy("AndroidVoice", p => p.WithOrigins("https://localhost").WithMethods("POST").WithHeaders("Authorization", "Content-Type")));
 var app = builder.Build();
+if (remoteVoice) app.UseCors("AndroidVoice");
 var apiKey = Environment.GetEnvironmentVariable("OPENAI_API_KEY");
 var accessToken = Environment.GetEnvironmentVariable("MANDARIN_TUTOR_TOKEN");
 var model = Environment.GetEnvironmentVariable("MANDARIN_TUTOR_MODEL");
@@ -80,6 +85,16 @@ app.MapPost("/api/tutor", async (TutorRequest input, HttpContext context, IHttpC
 var voiceModel = Environment.GetEnvironmentVariable("MANDARIN_REALTIME_MODEL");
 var voiceLimit = int.TryParse(Environment.GetEnvironmentVariable("MANDARIN_REALTIME_DAILY_LIMIT"), out var configuredVoiceLimit) ? Math.Clamp(configuredVoiceLimit, 0, 5) : 0;
 var voiceQuotaFile = Path.Combine(quotaDirectory, "voice-quota.json");
+if (remoteVoice && (accessToken is null || accessToken.Length < 32))
+    throw new InvalidOperationException("Android voice requires a random access token of at least 32 characters.");
+var voiceGuard = app.Services.GetRequiredService<VoiceCallGuard>();
+app.MapPost("/api/voice/end", async (VoiceEnd input, HttpContext context) => {
+    if (string.IsNullOrWhiteSpace(accessToken) || !CryptographicOperations.FixedTimeEquals(Encoding.UTF8.GetBytes(context.Request.Headers.Authorization.ToString()), Encoding.UTF8.GetBytes("Bearer " + accessToken)))
+        return Results.Unauthorized();
+    if (!VoiceCallGuard.ValidId(input.CallId)) return Results.BadRequest();
+    try { return await voiceGuard.EndAsync(input.CallId, false, CancellationToken.None) ? Results.Ok() : Results.StatusCode(409); }
+    catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or JsonException or HttpRequestException or OperationCanceledException) { return Results.StatusCode(503); }
+});
 app.MapPost("/api/voice/session", async (VoiceOffer input, HttpContext context, IHttpClientFactory factory, CancellationToken ct) => {
     if (string.IsNullOrWhiteSpace(apiKey) || string.IsNullOrWhiteSpace(accessToken) || string.IsNullOrWhiteSpace(voiceModel) || voiceLimit == 0)
         return Results.Problem("Live voice is disabled or not configured.", statusCode:503);
@@ -89,6 +104,7 @@ app.MapPost("/api/voice/session", async (VoiceOffer input, HttpContext context, 
         return Results.BadRequest();
     if (!await gate.WaitAsync(0, ct)) return Results.StatusCode(429);
     try {
+        if (!await voiceGuard.IsFreeAsync(ct)) return Results.Problem("A previous voice session is still closing.", statusCode:409);
         try {
             Directory.CreateDirectory(quotaDirectory);
             var today = DateOnly.FromDateTime(DateTime.UtcNow);
@@ -124,10 +140,22 @@ app.MapPost("/api/voice/session", async (VoiceOffer input, HttpContext context, 
         form.Add(new StringContent(input.Sdp, Encoding.UTF8, "application/sdp"), "sdp");
         form.Add(new StringContent(JsonSerializer.Serialize(session), Encoding.UTF8, "application/json"), "session");
         request.Content = form;
-        using var response = await factory.CreateClient("tutor").SendAsync(request, ct);
+        // Finish tracking the provider call even if the client disconnects during signaling.
+        using var response = await factory.CreateClient("tutor").SendAsync(request, CancellationToken.None);
         if (!response.IsSuccessStatusCode) return Results.Problem("Voice provider rejected the session.", statusCode:502);
+        var callId = response.Headers.Location?.OriginalString.Split('/').LastOrDefault();
+        if (!VoiceCallGuard.ValidId(callId)) return Results.Problem("Provider did not return a valid call ID.", statusCode:502);
+        try { await voiceGuard.RegisterAsync(callId!); }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) {
+            await voiceGuard.HangupAsync(callId!, CancellationToken.None);
+            return Results.Problem("Cannot track voice session safely.", statusCode:503);
+        }
+        if (ct.IsCancellationRequested) {
+            await voiceGuard.EndAsync(callId, false, CancellationToken.None);
+            return Results.StatusCode(499);
+        }
         context.Response.Headers.CacheControl = "no-store";
-        return Results.Ok(new { sdp = await response.Content.ReadAsStringAsync(ct) });
+        return Results.Ok(new { sdp = await response.Content.ReadAsStringAsync(CancellationToken.None), callId });
     } catch (HttpRequestException) {
         return Results.Problem("Voice provider unavailable.", statusCode:502);
     } catch (OperationCanceledException) when (!ct.IsCancellationRequested) {
@@ -140,3 +168,4 @@ record TutorTurn(string? Role, string? Text);
 
 record Quota(DateOnly Day, int Requests);
 record VoiceOffer(string? Sdp);
+record VoiceEnd(string? CallId);
