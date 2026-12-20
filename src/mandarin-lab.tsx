@@ -3,12 +3,26 @@ import {guidedCharacters,guidedWords} from './chinese-practice'
 import {canPronounce,playPronunciation,stopPronunciation} from './pronunciation'
 import './mandarin-lab.css'
 import {ToneDrill,SentenceDrill} from './mandarin-drill-ui'
+import {ListeningDrill} from './mandarin-listening'
+import {emptyStats,recordAnswer,recommendSkill,skills,skillLabels,type Skill,type SkillStats} from './mandarin-learning'
 
 const deck=[...guidedWords,...guidedCharacters]
 type Review={due:number;interval:number;attempts:number;correct:number}
 type Progress=Record<string,Review>
 const key='mandarinlab:reviews:v1'
 const day=86400000
+const statsKey='mandarinlab:skills:v1'
+function loadStats():SkillStats{
+ const result=emptyStats()
+ try{
+  const saved=JSON.parse(localStorage.getItem(statsKey)??'{}')
+  for(const skill of skills){
+   const value=saved?.[skill]
+   if(value&&Number.isSafeInteger(value.attempts)&&Number.isSafeInteger(value.correct)&&value.correct>=0&&value.attempts>=value.correct)result[skill]=value
+  }
+ }catch{}
+ return result
+}
 function load():Progress{
  try{
   const value=JSON.parse(localStorage.getItem(key)??'{}')
@@ -21,7 +35,11 @@ function load():Progress{
 }
 export function MandarinLab({onExit}:{onExit:()=>void}){
  const [progress,setProgress]=useState(load)
- const [mode,setMode]=useState<'recall'|'tones'|'sentences'>('recall')
+ const [mode,setMode]=useState<Skill|'dashboard'>('recall')
+ const [stats,setStats]=useState(loadStats)
+ const recommended=recommendSkill(stats)
+ function report(skill:Skill,correct:boolean){setStats(s=>recordAnswer(s,skill,correct))}
+ useEffect(()=>{try{localStorage.setItem(statsKey,JSON.stringify(stats))}catch{setStorageHint('Progress could not be saved on this device.')}},[stats])
  const [now,setNow]=useState(Date.now)
  const [revealedId,setRevealedId]=useState<string|null>(null)
  const [direction,setDirection]=useState<'english'|'chinese'>('english')
@@ -36,6 +54,7 @@ export function MandarinLab({onExit}:{onExit:()=>void}){
  useEffect(()=>{const timer=window.setInterval(()=>setNow(Date.now()),1000);return()=>{window.clearInterval(timer);stopPronunciation()}},[])
  function grade(correct:boolean){
   if(!card||!revealed)return
+  report('recall',correct)
   const old=progress[card.word]
   const interval=correct?Math.min(30,Math.max(1,(old?.interval??0)*2)):0
   const time=Date.now()
@@ -49,8 +68,8 @@ export function MandarinLab({onExit}:{onExit:()=>void}){
  }
  return <main className="mandarin-lab">
   <header><button type="button" onClick={onExit}>‹ KidsTracing</button><h1>Mandarin Lab</h1></header>
-  <nav aria-label="Learning activity">{([["recall","Vocabulary"],["tones","Tones"],["sentences","Sentences"]] as const).map(([id,label])=><button key={id} aria-pressed={mode===id} onClick={()=>{stopPronunciation();setMode(id)}}>{label}</button>)}</nav>
-  {mode==='tones'?<ToneDrill/>:mode==='sentences'?<SentenceDrill/>:<>
+  <nav aria-label="Learning activity">{([["recall","Vocabulary"],["tones","Tones"],["sentences","Sentences"],["listening","Listening"],["dashboard","Progress"]] as const).map(([id,label])=><button key={id} aria-pressed={mode===id} onClick={()=>{stopPronunciation();setMode(id)}}>{label}</button>)}</nav>
+  {mode==='dashboard'?<section className="lab-card"><h2>Your progress</h2><p>Recommended next: {skillLabels[recommended]}</p><button onClick={()=>setMode(recommended)}>Practise recommended skill</button>{skills.map(skill=>{const s=stats[skill];const percent=s.attempts?Math.round(s.correct/s.attempts*100):0;return <div key={skill} className="lab-skill"><p>{skillLabels[skill]} · {s.attempts?percent+'% correct':'Not practised'} ({s.attempts} attempts)</p><progress aria-label={skillLabels[skill]+' accuracy'} value={percent} max={100}/></div>})}<p>Recommendations establish a five-answer baseline for each skill, then prioritise the lowest recorded accuracy. Vocabulary scores are self-rated.</p></section>:mode==='listening'?<ListeningDrill onAnswer={correct=>report('listening',correct)}/>:mode==='tones'?<ToneDrill onAnswer={correct=>report('tones',correct)}/>:mode==='sentences'?<SentenceDrill onAnswer={correct=>report('sentences',correct)}/>:<>
   <p>Recall the answer aloud before revealing it. Rate yourself to schedule your next review.</p>
   <div className="lab-stats"><span>Studied: {Object.keys(progress).length}/{deck.length}</span><span>Due: {due.length}</span><span>New: {fresh.length}</span></div>
   <nav aria-label="Recall direction">
