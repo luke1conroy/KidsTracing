@@ -39,3 +39,38 @@
 @media(max-width:420px){.mandarin-lab{padding:10px}.mandarin-lab .lab-card{padding:15px}.mandarin-lab header h1{font-size:1.25rem}.mandarin-lab header button{padding:8px;font-size:.85rem}}
 
 .mandarin-lab .lab-live-orb{display:grid;place-items:center;width:108px;height:108px;margin:20px auto;border-radius:50%;background:#146c58;color:white;font-size:2.6rem;box-shadow:0 0 0 10px #dceee6,0 0 0 20px #f0f7f3}.mandarin-lab .lab-live audio{width:100%;margin:12px 0}.mandarin-lab .lab-learner{border-bottom:1px solid #c3d8d0;padding-bottom:8px;margin-bottom:12px}
+
+/* Mobile-first adult shell; children's tracing styles remain untouched. */
+.mandarin-lab,.mandarin-lab *{box-sizing:border-box}
+.mandarin-lab{width:100%;min-width:0;max-width:680px;padding: max(16px,env(safe-area-inset-top)) 16px 24px;font-size:16px;line-height:1.55}
+.mandarin-lab.lab-mobile{padding-bottom:calc(100px + env(safe-area-inset-bottom))}
+.mandarin-lab .lab-topbar{display:grid;grid-template-columns:auto minmax(0,1fr) auto;align-items:center;gap:10px;margin-bottom:24px}
+.mandarin-lab .lab-topbar>div{text-align:center;min-width:0}
+.mandarin-lab .lab-topbar small{font-size:10px;letter-spacing:.1em;color:var(--lab-muted);display:block}
+.mandarin-lab .lab-topbar h1{font-size:clamp(18px,5vw,25px);line-height:1.2}
+.mandarin-lab .lab-topbar button{font-size:14px;padding:8px 10px;min-height:48px}
+.mandarin-lab nav.lab-bottom-nav{position:fixed;z-index:20;bottom:0;left:50%;transform:translateX(-50%);width:100%;max-width:680px;display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:2px;overflow:visible;margin:0;padding:8px 6px calc(8px + env(safe-area-inset-bottom));background:#fff;border-top:1px solid #dce8e2;box-shadow:0 -4px 20px #17352f0d}
+.mandarin-lab .lab-bottom-nav button{min-width:0;min-height:58px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;padding:5px 1px;border:0;border-radius:12px;background:transparent;color:var(--lab-muted);font-size:clamp(10px,3vw,13px);line-height:1.25;white-space:normal}
+.mandarin-lab .lab-bottom-nav button span:first-child{font-size:23px;line-height:1}
+.mandarin-lab .lab-bottom-nav button[aria-current=page]{background:#e2f1e9;color:#146c58;font-weight:750}
+.mandarin-lab .lab-card{width:100%;min-width:0;padding:20px 16px;border-radius:20px}
+.mandarin-lab .lab-card h2{font-size:clamp(22px,6vw,28px);line-height:1.25;margin:6px 0 16px}
+.mandarin-lab .lab-card p{overflow-wrap:anywhere}
+.mandarin-lab .lab-pinyin{font-size:clamp(20px,5.6vw,25px);line-height:1.45;overflow-wrap:anywhere}
+.mandarin-lab .lab-hanzi{font-size:clamp(24px,7vw,32px);line-height:1.5;overflow-wrap:anywhere}
+.mandarin-lab button{min-height:48px;max-width:100%;white-space:normal}
+.mandarin-lab .lab-actions{display:flex;flex-wrap:wrap;gap:12px;margin:16px 0}
+.mandarin-lab .lab-actions>button{flex:1 1 125px;min-width:0}
+.mandarin-lab .lab-answer button,.mandarin-lab .lab-actions button[lang]{flex:0 1 auto;padding:10px 12px}
+.mandarin-lab .lab-answer .lab-pinyin,.mandarin-lab .lab-actions button[lang] .lab-pinyin{font-size:16px}
+.mandarin-lab .lab-replies button{width:100%;min-height:76px;padding:14px}
+.mandarin-lab .lab-menu-items{display:grid;gap:12px;margin-top:20px}
+.mandarin-lab .lab-menu-items button{display:flex;justify-content:space-between;align-items:center;gap:12px;text-align:left;width:100%;padding:16px;min-height:76px}
+.mandarin-lab .lab-menu-items strong,.mandarin-lab .lab-menu-items small{display:block}
+.mandarin-lab .lab-menu-items small{color:var(--lab-muted);font-size:14px;margin-top:3px}
+.mandarin-lab .lab-back{border:0;background:transparent;padding:4px 0;margin-bottom:12px;color:var(--lab-accent)}
+.mandarin-lab .lab-skill{padding:16px 0}
+.mandarin-lab .lab-skill button{width:100%;margin-top:8px}
+.mandarin-lab audio{width:100%;max-width:100%}
+.mandarin-lab input:not([type=checkbox]),.mandarin-lab textarea{width:100%;font-size:16px}
+@media(max-width:350px){.mandarin-lab{padding-left:10px;padding-right:10px}.mandarin-lab .lab-card{padding:16px 12px}.mandarin-lab .lab-topbar{gap:5px}}
