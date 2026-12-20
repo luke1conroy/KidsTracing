@@ -50,6 +50,26 @@ jobs:
           ls "$ANDROID_HOME/platforms"
       - run: npm ci
       - run: npm run build
+      - name: Set up Python for neural audio
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - name: Cache public Kokoro voice model
+        uses: actions/cache@v4
+        with:
+          path: .voice-model/kokoro-multi-lang-v1_1
+          key: kokoro-multi-lang-v1_1-v1
+      - name: Generate offline adult dialogue recordings
+        run: |
+          python -m pip install sherpa-onnx
+          command -v ffmpeg
+          mkdir -p .voice-model
+          if [ ! -f .voice-model/kokoro-multi-lang-v1_1/model.onnx ]; then
+            curl --fail --location --retry 3 https://github.com/k2-fsa/sherpa-onnx/releases/download/tts-models/kokoro-multi-lang-v1_1.tar.bz2 -o /tmp/kokoro.tar.bz2
+            tar -xjf /tmp/kokoro.tar.bz2 -C .voice-model
+          fi
+          python scripts/generate-dialogue-audio.py .voice-model/kokoro-multi-lang-v1_1
+      - run: npm run build
       - name: Use separate preview application ID
         run: sed -i 's/ie.kidstracing.app/ie.kidstracing.mandarinpreview/; s/appName:\x27KidsTracing\x27/appName:\x27Mandarin Lab Preview\x27/' capacitor.config.ts
       - run: npx cap add android
