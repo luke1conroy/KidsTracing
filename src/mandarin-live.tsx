@@ -1,0 +1,113 @@
+import {useEffect,useRef,useState} from 'react'
+type LearningCard={hanzi:string;pinyin:string;english:string;correction:string;learnerHanzi:string;learnerPinyin:string}
+type Connection={pc:RTCPeerConnection;dc:RTCDataChannel;stream?:MediaStream;abort:AbortController;timer?:ReturnType<typeof setTimeout>;calls:Set<string>}
+function parseCard(raw:string):LearningCard|null{
+ try{
+  const c=JSON.parse(raw) as LearningCard
+  const fields=['hanzi','pinyin','english','correction','learnerHanzi','learnerPinyin'] as const
+  if(!c||!fields.every(k=>typeof c[k]==='string'&&c[k].length<=2000)||!c.hanzi.trim()||!c.pinyin.trim()||!c.english.trim())return null
+  if(c.learnerHanzi.trim()&&!c.learnerPinyin.trim())return null
+  return c
+ }catch{return null}
+}
+function dispose(c:Connection){
+ c.abort.abort();if(c.timer)clearTimeout(c.timer)
+ c.dc.onopen=null;c.dc.onmessage=null;c.dc.onclose=null;c.pc.onconnectionstatechange=null;c.pc.ontrack=null
+ c.stream?.getTracks().forEach(t=>t.stop());c.dc.close();c.pc.close()
+}
+export function LiveTutor(){
+ const [token,setToken]=useState('')
+ const [consent,setConsent]=useState(false)
+ const [state,setState]=useState<'idle'|'connecting'|'live'>('idle')
+ const [muted,setMuted]=useState(false)
+ const [status,setStatus]=useState('')
+ const [cards,setCards]=useState<LearningCard[]>([])
+ const connection=useRef<Connection|null>(null)
+ const player=useRef<HTMLAudioElement>(null)
+ const enabled=import.meta.env.DEV&&['localhost','127.0.0.1'].includes(location.hostname)
+ function stop(message='Conversation ended.'){
+  const c=connection.current;connection.current=null
+  if(c)dispose(c)
+  if(player.current){player.current.pause();player.current.srcObject=null}
+  setState('idle');setMuted(false);setStatus(message)
+ }
+ useEffect(()=>{
+  const hide=()=>{if(document.hidden&&connection.current)stop('Session ended when the app went into the background.')}
+  document.addEventListener('visibilitychange',hide)
+  return()=>{document.removeEventListener('visibilitychange',hide);const c=connection.current;connection.current=null;if(c)dispose(c)}
+ },[])
+ async function start(){
+  if(!enabled||!consent||!token.trim()||connection.current)return
+  if(!navigator.mediaDevices?.getUserMedia||typeof RTCPeerConnection==='undefined'){setStatus('Live microphone or WebRTC is unavailable.');return}
+  setState('connecting');setStatus('Connecting to your tutor…');setCards([])
+  let c:Connection|undefined
+  try{
+   const pc=new RTCPeerConnection()
+   const dc=pc.createDataChannel('oai-events')
+   const current:Connection={pc,dc,abort:new AbortController(),calls:new Set()}
+   c=current;connection.current=current
+   current.timer=setTimeout(()=>{if(connection.current===current)stop('Five-minute practice session complete.')},300000)
+   pc.ontrack=e=>{if(connection.current!==current||!player.current)return;player.current.srcObject=e.streams[0]??new MediaStream([e.track]);void player.current.play().catch(()=>setStatus('Tap the audio player to enable tutor sound.'))}
+   pc.onconnectionstatechange=()=>{if(connection.current===current&&['failed','closed','disconnected'].includes(pc.connectionState))stop('Voice connection ended.')}
+   dc.onclose=()=>{if(connection.current===current)stop('Voice channel closed.')}
+   dc.onopen=()=>{
+    if(connection.current!==current)return
+    setState('live');setStatus('Listening · speak naturally')
+    current.stream?.getAudioTracks().forEach(t=>{t.enabled=true})
+    dc.send(JSON.stringify({type:'response.create',response:{instructions:'Greet the learner in simple Mandarin with a short English meaning. Ask how they are. Show the learning card.'}}))
+   }
+   dc.onmessage=e=>{
+    if(connection.current!==current||typeof e.data!=='string')return
+    try{
+     const event=JSON.parse(e.data)
+     if(event.type==='input_audio_buffer.speech_started')setStatus('Listening to you…')
+     if(event.type==='input_audio_buffer.speech_stopped')setStatus('Tutor is thinking…')
+     if(event.type==='response.output_audio.delta')setStatus('Tutor is speaking…')
+     if(event.type==='response.done'){
+      for(const item of event.response?.output??[]){
+       if(item.type!=='function_call'||item.name!=='show_learning_card'||typeof item.call_id!=='string'||current.calls.has(item.call_id))continue
+       current.calls.add(item.call_id)
+       const card=typeof item.arguments==='string'?parseCard(item.arguments):null
+       if(card)setCards(old=>[...old,card].slice(-30))
+       dc.send(JSON.stringify({type:'conversation.item.create',item:{type:'function_call_output',call_id:item.call_id,output:JSON.stringify({displayed:!!card})}}))
+       if(!card)setStatus('Tutor did not supply a complete pinyin card.')
+      }
+      setStatus('Your turn · speak when ready')
+     }
+     if(event.type==='error')setStatus('Tutor reported an error. End the session if it persists.')
+    }catch{setStatus('Could not read a tutor event.')}
+   }
+   const stream=await navigator.mediaDevices.getUserMedia({audio:{echoCancellation:true,noiseSuppression:true,autoGainControl:true},video:false})
+   if(connection.current!==current){stream.getTracks().forEach(t=>t.stop());return}
+   current.stream=stream
+   for(const track of stream.getAudioTracks()){track.enabled=false;pc.addTrack(track,stream)}
+   const offer=await pc.createOffer();await pc.setLocalDescription(offer)
+   if(connection.current!==current)return
+   const response=await fetch('/api/voice/session',{method:'POST',headers:{'Content-Type':'application/json',Authorization:'Bearer '+token.trim()},body:JSON.stringify({sdp:offer.sdp}),signal:current.abort.signal})
+   if(!response.ok)throw new Error(response.status===429?'Daily voice session allowance reached.':response.status===401?'Incorrect local access token.':'Voice tutor is not configured or provider connection failed.')
+   const data=await response.json()
+   if(typeof data.sdp!=='string')throw new Error('Invalid voice session response.')
+   if(connection.current===current)await pc.setRemoteDescription({type:'answer',sdp:data.sdp})
+  }catch(e){if(!c||connection.current===c)stop(e instanceof Error?e.message:'Could not start voice session.')}
+ }
+ function toggleMute(){
+  const c=connection.current;if(!c)return
+  c.stream?.getAudioTracks().forEach(t=>{t.enabled=muted})
+  setMuted(!muted)
+ }
+ return <section className="lab-card lab-live">
+ <div className="lab-kicker">LIVE · BEGINNER MANDARIN</div><h2>Your speaking partner</h2>
+ <p>Talk naturally, pause to think, and ask for corrections. Pinyin and English learning cards appear as the tutor responds.</p>
+ {!enabled?<p>Live voice is currently a local browser developer preview. Android requires a secure online backend. Use guided Chat offline.</p>:<>
+ <p>Online AI voice sends microphone audio to OpenAI and may incur API charges. AI pronunciation feedback can be wrong. Use only when parked or at home.</p>
+ <label><input type="checkbox" checked={consent} disabled={state!=='idle'} onChange={e=>setConsent(e.target.checked)}/> I agree to send audio for this session</label>
+ <p><label>Local access token <input type="password" autoComplete="off" value={token} disabled={state!=='idle'} onChange={e=>setToken(e.target.value)}/></label></p>
+ <div className="lab-live-orb" aria-hidden="true">{state==='live'?(muted?'Ⅱ':'●'):state==='connecting'?'…':'○'}</div>
+ <p role="status">{status||'Ready for a five-minute conversation'}</p>
+ <audio ref={player} autoPlay controls/>
+ <div className="lab-actions">{state==='idle'?<button className="lab-primary" disabled={!consent||!token.trim()} onClick={()=>void start()}>Start conversation</button>:<><button onClick={()=>stop()}>End conversation</button>{state==='live'&&<button onClick={toggleMute}>{muted?'Unmute microphone':'Mute microphone'}</button>}</>}</div>
+ <div aria-live="polite">{cards.map((card,i)=><div className="lab-bubble" key={i}>{card.learnerHanzi&&<div className="lab-learner"><small>You said</small><p className="lab-pinyin">{card.learnerPinyin}</p><p lang="zh-Hans">{card.learnerHanzi}</p></div>}<small>Tutor</small><p className="lab-pinyin" lang="zh-Latn-pinyin">{card.pinyin}</p><p className="lab-hanzi" lang="zh-Hans">{card.hanzi}</p><p>{card.english}</p>{card.correction&&<div className="lab-feedback"><strong>Correction</strong><p>{card.correction}</p></div>}</div>)}</div>
+ <small>Learning cards are generated by the model and may be incomplete or inaccurate. Session history is held in memory.</small>
+ </>}
+ </section>
+}
