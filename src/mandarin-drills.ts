@@ -13,14 +13,14 @@ export const toneQuestions = [
 export const toneLabels = ['Neutral · light','1 · high and level','2 · rising','3 · low/dipping','4 · falling']
 
 export const sentences = [
- {english:'I want to drink water.',pinyin:'Wǒ xiǎng hē shuǐ.',tokens:['我','想','喝','水'],tokenPinyin:["wǒ","xiǎng","hē","shuǐ"],pattern:'Subject + 想 (xiǎng) + action'},
- {english:'I want to eat.',pinyin:'Wǒ xiǎng chī fàn.',tokens:['我','想','吃饭'],tokenPinyin:["wǒ","xiǎng","chī fàn"],pattern:'Subject + 想 (xiǎng) + action'},
- {english:'I am learning Chinese.',pinyin:'Wǒ zài xué Zhōngwén.',tokens:['我','在','学','中文'],tokenPinyin:["wǒ","zài","xué","Zhōngwén"],pattern:'Subject + 在 (zài) + action'},
- {english:'Where are you going?',pinyin:'Nǐ qù nǎr?',tokens:['你','去','哪儿'],tokenPinyin:["nǐ","qù","nǎr"],pattern:'Subject + verb + question word'},
- {english:'Have you eaten?',pinyin:'Nǐ chī fàn le ma?',tokens:['你','吃饭','了','吗'],tokenPinyin:["nǐ","chī fàn","le","ma"],pattern:'Statement + 吗 (ma)'},
- {english:'I like this.',pinyin:'Wǒ xǐhuan zhège.',tokens:['我','喜欢','这个'],tokenPinyin:["wǒ","xǐhuan","zhège"],pattern:'Subject + 喜欢 (xǐhuan) + object'},
- {english:'I do not understand.',pinyin:'Wǒ tīng bu dǒng.',tokens:['我','听','不','懂'],tokenPinyin:["wǒ","tīng","bu","dǒng"],pattern:'Verb + 不 (bu) + result'},
- {english:'Please speak a little more slowly.',pinyin:'Qǐng shuō màn yìdiǎn.',tokens:['请','说','慢','一点'],tokenPinyin:["qǐng","shuō","màn","yìdiǎn"],pattern:'请 (qǐng) + request'},
+ {english:'I want to drink water.',pinyin:'Wǒ xiǎng hē shuǐ.',tokens:['我','想','喝','水'],tokenPinyin:["wǒ","xiǎng","hē","shuǐ"],pattern:'Subject + 想 + action',patternLabel:'Subject + 想 (xiǎng) + action'},
+ {english:'I want to eat.',pinyin:'Wǒ xiǎng chī fàn.',tokens:['我','想','吃饭'],tokenPinyin:["wǒ","xiǎng","chī fàn"],pattern:'Subject + 想 + action',patternLabel:'Subject + 想 (xiǎng) + action'},
+ {english:'I am learning Chinese.',pinyin:'Wǒ zài xué Zhōngwén.',tokens:['我','在','学','中文'],tokenPinyin:["wǒ","zài","xué","Zhōngwén"],pattern:'Subject + 在 + action',patternLabel:'Subject + 在 (zài) + action'},
+ {english:'Where are you going?',pinyin:'Nǐ qù nǎr?',tokens:['你','去','哪儿'],tokenPinyin:["nǐ","qù","nǎr"],pattern:'Subject + verb + question word',patternLabel:'Subject + verb + question word'},
+ {english:'Have you eaten?',pinyin:'Nǐ chī fàn le ma?',tokens:['你','吃饭','了','吗'],tokenPinyin:["nǐ","chī fàn","le","ma"],pattern:'Statement + 吗',patternLabel:'Statement + 吗 (ma)'},
+ {english:'I like this.',pinyin:'Wǒ xǐhuan zhège.',tokens:['我','喜欢','这个'],tokenPinyin:["wǒ","xǐhuan","zhège"],pattern:'Subject + 喜欢 + object',patternLabel:'Subject + 喜欢 (xǐhuan) + object'},
+ {english:'I do not understand.',pinyin:'Wǒ tīng bu dǒng.',tokens:['我','听','不','懂'],tokenPinyin:["wǒ","tīng","bu","dǒng"],pattern:'Verb + 不 + result',patternLabel:'Verb + 不 (bu) + result'},
+ {english:'Please speak a little more slowly.',pinyin:'Qǐng shuō màn yìdiǎn.',tokens:['请','说','慢','一点'],tokenPinyin:["qǐng","shuō","màn","yìdiǎn"],pattern:'请 + request',patternLabel:'请 (qǐng) + request'},
 ] as const
 
 export function sentenceMatches(expected:readonly string[],actual:readonly string[]):boolean{
