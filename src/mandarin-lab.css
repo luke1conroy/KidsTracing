@@ -37,3 +37,5 @@
 .mandarin-lab input:not([type=checkbox]),.mandarin-lab textarea,.mandarin-lab select { box-sizing:border-box; max-width:100%; padding:10px; border:1px solid #c3d8d0; border-radius:10px; font:inherit; }
 .mandarin-lab .lab-chat-turn { border-radius:16px; background:#e9f4ef; padding:14px; margin:10px 0; white-space:pre-wrap; overflow-wrap:anywhere; }
 @media(max-width:420px){.mandarin-lab{padding:10px}.mandarin-lab .lab-card{padding:15px}.mandarin-lab header h1{font-size:1.25rem}.mandarin-lab header button{padding:8px;font-size:.85rem}}
+
+.mandarin-lab .lab-live-orb{display:grid;place-items:center;width:108px;height:108px;margin:20px auto;border-radius:50%;background:#146c58;color:white;font-size:2.6rem;box-shadow:0 0 0 10px #dceee6,0 0 0 20px #f0f7f3}.mandarin-lab .lab-live audio{width:100%;margin:12px 0}.mandarin-lab .lab-learner{border-bottom:1px solid #c3d8d0;padding-bottom:8px;margin-bottom:12px}
