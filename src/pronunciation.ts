@@ -36,3 +36,28 @@ export async function playPronunciation(text:string,language:PronunciationLangua
   return false
  }
 }
+
+/** Wait for a bundled clip to finish; cancellation stops playback. */
+export function playLessonClip(text:string,language:PronunciationLanguage,signal:AbortSignal):Promise<boolean>{
+ return new Promise(resolve=>{
+  const clip=clipFor(text,language)
+  if(!clip||signal.aborted||typeof Audio==='undefined'){resolve(false);return}
+  stopPronunciation()
+  const audio=new Audio('data:audio/mpeg;base64,'+clip)
+  active=audio
+  let settled=false
+  const finish=(ok:boolean)=>{
+   if(settled)return
+   settled=true;clearTimeout(timeout);signal.removeEventListener('abort',cancel)
+   audio.removeEventListener('ended',ended);audio.removeEventListener('error',cancel)
+   audio.pause();if(active===audio)active=undefined;resolve(ok)
+  }
+  const cancel=()=>finish(false)
+  const ended=()=>finish(true)
+  const timeout=setTimeout(cancel,20000)
+  signal.addEventListener('abort',cancel,{once:true})
+  audio.addEventListener('ended',ended,{once:true})
+  audio.addEventListener('error',cancel,{once:true})
+  void audio.play().catch(cancel)
+ })
+}
