@@ -3,6 +3,7 @@ import {guidedCharacters,guidedWords} from './chinese-practice'
 import {canPronounce,playPronunciation,stopPronunciation} from './pronunciation'
 import './mandarin-lab.css'
 import {ToneDrill,SentenceDrill} from './mandarin-drill-ui'
+import {localDate,newDailyLog,taskProgress,logAnswer,type DailyLog,type DailyTask} from './mandarin-daily'
 import {ConversationDrill} from './mandarin-conversation'
 import {ListeningDrill} from './mandarin-listening'
 import {emptyStats,recordAnswer,recommendSkill,skills,skillLabels,type Skill,type SkillStats} from './mandarin-learning'
@@ -38,16 +39,32 @@ function Learner({onExit,profile,onSwitch}:{onExit:()=>void;profile:string;onSwi
  const reviewKey=profile==='default'?key:key+':'+profile
  const skillKey=profile==='default'?statsKey:statsKey+':'+profile
  const [progress,setProgress]=useState(()=>load(reviewKey))
- const [mode,setMode]=useState<Skill|'dashboard'|'conversation'>('recall')
+ const [mode,setMode]=useState<Skill|'dashboard'|'conversation'|'daily'>('daily')
  const [stats,setStats]=useState(()=>loadStats(skillKey))
+ const dailyKey='mandarinlab:daily:v1:'+profile
+ const [daily,setDaily]=useState<DailyLog>(()=>{
+  const date=localDate(new Date())
+  try{
+   const saved=JSON.parse(localStorage.getItem(dailyKey)??'null')
+   if(saved?.date===date&&Array.isArray(saved.plan)&&saved.plan.length===4&&saved.plan.every((t:DailyTask)=>t&&[...skills,'conversation'].includes(t.skill)&&t.minutes===5&&Number.isInteger(t.target)&&t.target>0&&t.target<=5)&&saved.counts&&typeof saved.counts==='object')return saved
+  }catch{}
+  return newDailyLog(date,stats)
+ })
  const recommended=recommendSkill(stats)
- function report(skill:Skill,correct:boolean){setStats(s=>recordAnswer(s,skill,correct))}
+ function track(skill:DailyTask['skill']){
+  const date=localDate(new Date())
+  setDaily(d=>logAnswer(d.date===date?d:newDailyLog(date,stats),skill))
+ }
+ useEffect(()=>{try{localStorage.setItem(dailyKey,JSON.stringify(daily))}catch{setStorageHint('Progress could not be saved on this device.')}},[daily])
+ function report(skill:Skill,correct:boolean){track(skill);setStats(s=>recordAnswer(s,skill,correct))}
  useEffect(()=>{try{localStorage.setItem(skillKey,JSON.stringify(stats))}catch{setStorageHint('Progress could not be saved on this device.')}},[stats])
  const [now,setNow]=useState(Date.now)
  const [revealedId,setRevealedId]=useState<string|null>(null)
  const [direction,setDirection]=useState<'english'|'chinese'>('english')
  const [audioHint,setAudioHint]=useState('')
  const [storageHint,setStorageHint]=useState('')
+ const today=localDate(new Date(now))
+ useEffect(()=>{if(daily.date!==today)setDaily(newDailyLog(today,stats))},[today,daily.date,stats])
  const due=deck.filter(c=>progress[c.word]&&progress[c.word].due<=now).sort((a,b)=>progress[a.word].due-progress[b.word].due)
  const fresh=deck.filter(c=>!progress[c.word])
  const card=due[0]??fresh[0]
@@ -71,8 +88,8 @@ function Learner({onExit,profile,onSwitch}:{onExit:()=>void;profile:string;onSwi
  }
  return <main className="mandarin-lab">
   <header><button type="button" onClick={onExit}>‹ KidsTracing</button><h1>Mandarin Lab</h1><button onClick={onSwitch}>Switch learner</button></header>
-  <nav aria-label="Learning activity">{([["recall","Vocabulary"],["tones","Tones"],["sentences","Sentences"],["listening","Listening"],["conversation","Conversation"],["dashboard","Progress"]] as const).map(([id,label])=><button key={id} aria-pressed={mode===id} onClick={()=>{stopPronunciation();setMode(id)}}>{label}</button>)}</nav>
-  {mode==='conversation'?<ConversationDrill/>:mode==='dashboard'?<section className="lab-card"><h2>Your progress</h2><p>Recommended next: {skillLabels[recommended]}</p><button onClick={()=>setMode(recommended)}>Practise recommended skill</button>{skills.map(skill=>{const s=stats[skill];const percent=s.attempts?Math.round(s.correct/s.attempts*100):0;return <div key={skill} className="lab-skill"><p>{skillLabels[skill]} · {s.attempts?percent+'% correct':'Not practised'} ({s.attempts} attempts)</p><progress aria-label={skillLabels[skill]+' accuracy'} value={percent} max={100}/></div>})}<p>Recommendations establish a five-answer baseline for each skill, then prioritise the lowest recorded accuracy. Vocabulary scores are self-rated.</p></section>:mode==='listening'?<ListeningDrill onAnswer={correct=>report('listening',correct)}/>:mode==='tones'?<ToneDrill onAnswer={correct=>report('tones',correct)}/>:mode==='sentences'?<SentenceDrill onAnswer={correct=>report('sentences',correct)}/>:<>
+  <nav aria-label="Learning activity">{([["daily","Today"],["recall","Vocabulary"],["tones","Tones"],["sentences","Sentences"],["listening","Listening"],["conversation","Conversation"],["dashboard","Progress"]] as const).map(([id,label])=><button key={id} aria-pressed={mode===id} onClick={()=>{stopPronunciation();setMode(id)}}>{label}</button>)}</nav>
+  {mode==='daily'?<section className="lab-card"><h2>Today's 20-minute plan</h2><p>Four short activities, including your recommended focus. Minutes are estimates; completion is based on answers attempted.</p>{daily.plan.map((task,i)=>{const done=taskProgress(daily,i);return <div key={i} className="lab-skill"><p>{task.skill==='conversation'?'Conversation':skillLabels[task.skill]} · {task.minutes} min · {done}/{task.target} answers</p><progress value={done} max={task.target} aria-label={'Activity '+(i+1)+' progress'}/><button onClick={()=>setMode(task.skill)}>{done===task.target?'Practise again':'Start practice'}</button></div>})}{daily.plan.every((task,i)=>taskProgress(daily,i)===task.target)&&<p role="status">Daily plan complete!</p>}</section>:mode==='conversation'?<ConversationDrill onAnswer={()=>track('conversation')}/>:mode==='dashboard'?<section className="lab-card"><h2>Your progress</h2><p>Recommended next: {skillLabels[recommended]}</p><button onClick={()=>setMode(recommended)}>Practise recommended skill</button>{skills.map(skill=>{const s=stats[skill];const percent=s.attempts?Math.round(s.correct/s.attempts*100):0;return <div key={skill} className="lab-skill"><p>{skillLabels[skill]} · {s.attempts?percent+'% correct':'Not practised'} ({s.attempts} attempts)</p><progress aria-label={skillLabels[skill]+' accuracy'} value={percent} max={100}/></div>})}<p>Recommendations establish a five-answer baseline for each skill, then prioritise the lowest recorded accuracy. Vocabulary scores are self-rated.</p></section>:mode==='listening'?<ListeningDrill onAnswer={correct=>report('listening',correct)}/>:mode==='tones'?<ToneDrill onAnswer={correct=>report('tones',correct)}/>:mode==='sentences'?<SentenceDrill onAnswer={correct=>report('sentences',correct)}/>:<>
   <p>Recall the answer aloud before revealing it. Rate yourself to schedule your next review.</p>
   <div className="lab-stats"><span>Studied: {Object.keys(progress).length}/{deck.length}</span><span>Due: {due.length}</span><span>New: {fresh.length}</span></div>
   <nav aria-label="Recall direction">
