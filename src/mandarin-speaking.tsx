@@ -1,4 +1,5 @@
 import {useEffect,useRef,useState} from 'react'
+import {transcriptMatch} from './mandarin-speech-match'
 import {sentences} from './mandarin-drills'
 export function SpeakingDrill(){
  const [index,setIndex]=useState(0)
@@ -10,6 +11,7 @@ export function SpeakingDrill(){
  const alive=useRef(true)
  const timer=useRef<ReturnType<typeof setTimeout>|null>(null)
  const clip=useRef('')
+ const [transcript,setTranscript]=useState('')
  const q=sentences[index]
  function clearClip(){if(clip.current)URL.revokeObjectURL(clip.current);clip.current='';setUrl('')}
  function stop(){if(recorder.current?.state==='recording')recorder.current.stop()}
@@ -38,7 +40,9 @@ export function SpeakingDrill(){
  return <section className="lab-card"><h2>Speaking practice</h2><p>{q.english}</p><p className="lab-hanzi" lang="zh-Hans">{q.tokens.join('')}</p><p>{q.pinyin}</p><p>Read the sentence aloud, then listen to your own recording. Recordings stay in memory and are not uploaded or scored.</p>
  <button disabled={status==='starting'} onClick={()=>status==='recording'?stop():void start()}>{status==='recording'?'Stop recording':status==='starting'?'Waiting for microphone…':'Record (up to 15 seconds)'}</button>
  {url&&<audio controls src={url}/>}
+ <label>Optional transcript comparison (type what you said or paste a transcript)<input value={transcript} onChange={e=>setTranscript(e.target.value)}/></label>
+ {transcript.trim()&&<p role="status">{transcriptMatch(q.tokens.join(''),transcript)?'Text matches the target.':'Text differs from the target.'} This checks written words only, not pronunciation or tones.</p>}
  {error&&<p role="status">{error}</p>}
- <button disabled={status!=='idle'} onClick={()=>{clearClip();setError('');setIndex(i=>(i+1)%sentences.length)}}>Next sentence</button>
+ <button disabled={status!=='idle'} onClick={()=>{clearClip();setTranscript('');setError('');setIndex(i=>(i+1)%sentences.length)}}>Next sentence</button>
  </section>
 }
