@@ -69,3 +69,21 @@ The Today tab creates four five-minute practice suggestions per local calendar d
 The `server/` project targets .NET 10 and listens on loopback only. The AI Tutor tab connects through the local Vite development proxy. Set `OPENAI_API_KEY`, `MANDARIN_TUTOR_TOKEN` (a long random local access token) and `MANDARIN_TUTOR_MODEL` (an available API model) as environment variables outside the repository. Run `dotnet run --project server/MandarinTutor.csproj --no-launch-profile`. POST JSON with a message field to http://127.0.0.1:5088/api/tutor using Authorization: Bearer followed by the local access token. The submitted text and bounded recent history are sent to the API; do not include personal data. API usage may incur separate charges. The endpoint accepts up to eight recent turns and limits input and output size. Set MANDARIN_TUTOR_DAILY_LIMIT to an explicit number from 1 to 100 before starting the server; default zero disables requests. The UTC daily counter is persisted in the current OS user's local application data and reserved before each provider request. Failed provider calls also consume allowance. Unreadable quota data blocks requests. This is a single-instance local request allowance, not a monetary spending cap. Do not expose it publicly. Android integration, production authentication, distributed quotas, monetary spending limits and live testing are pending. The existing offline activities do not use this endpoint.
 
 Run npm run dev in a second terminal and open the loopback browser URL. Choose an adult learner, open AI Tutor, enter the local access token (not the provider API key), and explicitly enable online requests. Recent chat history stays in component memory and is sent with subsequent messages; leaving the tab clears it. No provider requests occur in the offline modes.
+
+
+### Android preview and device checks
+
+The [first successful Android preview build](https://github.com/luke1conroy/KidsTracing/actions/runs/50613291842) includes a debug APK in its Artifacts section. GitHub artifacts expire after 14 days. The preview uses a separate application ID (ie.kidstracing.mandarinpreview) and does not migrate existing KidsTracing progress. Debug signing keys may change between builds; do not uninstall an existing app to resolve a signature conflict without considering its local data.
+
+Device smoke test checklist (not yet verified on a physical device):
+
+- Install alongside the original KidsTracing app; confirm both open.
+- Open Mandarin Lab, create two learners and confirm independent progress.
+- Complete vocabulary, tones, sentences, listening and conversation activities.
+- Close and reopen the preview; confirm daily and vocabulary progress persists.
+- Enable airplane mode and repeat offline activities.
+- Try microphone permission, record, stop and play back; if unsupported, continue using text exercises.
+- Confirm AI Tutor explains that Android online integration is unavailable.
+- Return to children's tracing and verify existing tracing and audio functionality.
+
+The successful CI build verifies compilation and automated tests, not device behaviour or pronunciation accuracy.
