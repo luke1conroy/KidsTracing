@@ -21,13 +21,15 @@ function load():Progress{
 export function MandarinLab({onExit}:{onExit:()=>void}){
  const [progress,setProgress]=useState(load)
  const [now,setNow]=useState(Date.now)
- const [revealed,setRevealed]=useState(false)
+ const [revealedId,setRevealedId]=useState<string|null>(null)
  const [direction,setDirection]=useState<'english'|'chinese'>('english')
  const [audioHint,setAudioHint]=useState('')
  const [storageHint,setStorageHint]=useState('')
  const due=deck.filter(c=>progress[c.word]&&progress[c.word].due<=now).sort((a,b)=>progress[a.word].due-progress[b.word].due)
  const fresh=deck.filter(c=>!progress[c.word])
  const card=due[0]??fresh[0]
+ const revealed=!!card&&revealedId===card.word
+ function setRevealed(value:boolean){setRevealedId(value&&card?card.word:null)}
  useEffect(()=>{try{localStorage.setItem(key,JSON.stringify(progress))}catch{setStorageHint('Progress could not be saved on this device.')}},[progress])
  useEffect(()=>{const timer=window.setInterval(()=>setNow(Date.now()),1000);return()=>{window.clearInterval(timer);stopPronunciation()}},[])
  function grade(correct:boolean){
