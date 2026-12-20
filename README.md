@@ -1,5 +1,7 @@
 ## Latest verified CosyVoice preview APK
 
+[Download Android APK ZIP](https://github.com/luke1conroy/KidsTracing/actions/runs/50662681603/artifacts/17382615685) — combined 156-entry curriculum, quiz progress and spaced repetition; build passed. Expires January 3, 2027. Device and pronunciation review pending.
+
 [Download Android APK ZIP](https://github.com/luke1conroy/KidsTracing/actions/runs/50657515049/artifacts/17379617922) — build passed, expires January 3, 2027. Contains 124 adult vocabulary entries; later changes are not included. Pronunciation and device acceptance pending.
 
 [**Download the latest verified Android APK (ZIP)**](https://github.com/luke1conroy/KidsTracing/actions/runs/50645432064/artifacts/17374390447) · expires 3 January 2027. Extract `app-debug.apk`.
