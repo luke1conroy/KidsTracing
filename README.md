@@ -87,3 +87,7 @@ Device smoke test checklist (not yet verified on a physical device):
 - Return to children's tracing and verify existing tracing and audio functionality.
 
 The successful CI build verifies compilation and automated tests, not device behaviour or pronunciation accuracy.
+
+### Download Mandarin Lab Android preview
+
+[Download the latest verified preview APK (ZIP)](https://github.com/luke1conroy/KidsTracing/actions/runs/50625082280/artifacts/17365358916) — built 20 December 2026; expires 3 January 2027. Sign in to GitHub, extract `app-debug.apk`, and install alongside KidsTracing. For newer builds, see [Mandarin Lab validation runs](https://github.com/luke1conroy/KidsTracing/actions/workflows/mandarin-validation.yml?query=branch%3Afeature%2Fmandarin-lab). Device testing remains outstanding.
