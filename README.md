@@ -53,3 +53,7 @@ npx cap open android
 Listen uses [bundled synthetic pronunciation](PRONUNCIATION.md) and does not use a microphone or network connection.\n\n## Mandarin stroke data
 
 The stroke guides are adapted from Make Me a Hanzi and bundled with the app. See [source and licensing notes](MANDARIN-DATA.md) for attribution and licence details.
+
+## Mandarin Lab (development preview)
+
+Open Mandarin Lab from the KidsTracing header. The adult mode offers vocabulary recall with local spaced review, written tone recognition and sentence construction. It reuses existing bundled audio when available and requires no account or API key. Vocabulary review progress is separate from children's tracing progress. Tone and sentence scores are session-only. Tone recognition is not microphone-based pronunciation assessment. The existing APK above does not include this development preview.
