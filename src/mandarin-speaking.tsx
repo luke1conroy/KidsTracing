@@ -1,0 +1,44 @@
+import {useEffect,useRef,useState} from 'react'
+import {sentences} from './mandarin-drills'
+export function SpeakingDrill(){
+ const [index,setIndex]=useState(0)
+ const [status,setStatus]=useState<'idle'|'starting'|'recording'>('idle')
+ const [url,setUrl]=useState('')
+ const [error,setError]=useState('')
+ const recorder=useRef<MediaRecorder|null>(null)
+ const stream=useRef<MediaStream|null>(null)
+ const alive=useRef(true)
+ const timer=useRef<ReturnType<typeof setTimeout>|null>(null)
+ const clip=useRef('')
+ const q=sentences[index]
+ function clearClip(){if(clip.current)URL.revokeObjectURL(clip.current);clip.current='';setUrl('')}
+ function stop(){if(recorder.current?.state==='recording')recorder.current.stop()}
+ useEffect(()=>{alive.current=true;return()=>{alive.current=false;if(timer.current)clearTimeout(timer.current);stop();stream.current?.getTracks().forEach(t=>t.stop());if(clip.current)URL.revokeObjectURL(clip.current)}},[])
+ async function start(){
+  if(status!=='idle')return
+  setError('');setStatus('starting');clearClip()
+  try{
+   if(!navigator.mediaDevices?.getUserMedia||typeof MediaRecorder==='undefined')throw new Error('Recording is not supported on this device.')
+   const media=await navigator.mediaDevices.getUserMedia({audio:true})
+   if(!alive.current){media.getTracks().forEach(t=>t.stop());return}
+   stream.current=media
+   const r=new MediaRecorder(media);recorder.current=r
+   const chunks:Blob[]=[]
+   r.ondataavailable=e=>{if(e.data.size)chunks.push(e.data)}
+   r.onstop=()=>{
+    if(timer.current)clearTimeout(timer.current)
+    media.getTracks().forEach(t=>t.stop());stream.current=null;recorder.current=null
+    if(!alive.current)return
+    if(chunks.length){clip.current=URL.createObjectURL(new Blob(chunks,{type:r.mimeType}));setUrl(clip.current)}
+    setStatus('idle')
+   }
+   r.start();setStatus('recording');timer.current=setTimeout(stop,15000)
+  }catch(e){stream.current?.getTracks().forEach(t=>t.stop());stream.current=null;if(alive.current){setError(e instanceof Error?e.message:'Microphone unavailable.');setStatus('idle')}}
+ }
+ return <section className="lab-card"><h2>Speaking practice</h2><p>{q.english}</p><p className="lab-hanzi" lang="zh-Hans">{q.tokens.join('')}</p><p>{q.pinyin}</p><p>Read the sentence aloud, then listen to your own recording. Recordings stay in memory and are not uploaded or scored.</p>
+ <button disabled={status==='starting'} onClick={()=>status==='recording'?stop():void start()}>{status==='recording'?'Stop recording':status==='starting'?'Waiting for microphone…':'Record (up to 15 seconds)'}</button>
+ {url&&<audio controls src={url}/>}
+ {error&&<p role="status">{error}</p>}
+ <button disabled={status!=='idle'} onClick={()=>{clearClip();setError('');setIndex(i=>(i+1)%sentences.length)}}>Next sentence</button>
+ </section>
+}
