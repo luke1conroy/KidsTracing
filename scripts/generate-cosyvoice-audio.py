@@ -51,7 +51,8 @@ if not args.samples_only:
     for path in sorted((root/'src/pronunciation-data').glob('clips-*.json')):
         for key in json.loads(path.read_text()):
             if key.startswith('zh:'): add(key[3:])
-    for word in re.findall(r'"word":"([^"]+)"',(root/'src/mandarin.ts').read_text()): add(word)
+    for filename in ['mandarin.ts','mandarin-adult-vocabulary.ts']:
+        for word in re.findall(r'"word"\s*:\s*"([^"]+)"',(root/'src'/filename).read_text()): add(word)
 
 clips = {}
 sample_dir = root/'voice-review'
