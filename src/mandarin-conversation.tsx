@@ -1,27 +1,34 @@
-import {useState} from 'react'
+import {useEffect,useRef,useState} from 'react'
 import {scenarios} from './mandarin-scenarios'
+import {speakLine} from './mandarin-voice'
 export function ConversationDrill({onAnswer}:{onAnswer:()=>void}){
  const [scenario,setScenario]=useState(0)
  const [index,setIndex]=useState(0)
  const [answer,setAnswer]=useState<number|null>(null)
  const [score,setScore]=useState(0)
  const [finished,setFinished]=useState(false)
- const [hint,setHint]=useState(false)
+ const [error,setError]=useState('')
+ const audio=useRef<AbortController|null>(null)
  const s=scenarios[scenario]
  const q=s.turns[index]
- function reset(i:number){setScenario(i);setIndex(0);setAnswer(null);setScore(0);setFinished(false);setHint(false)}
- return <section className="lab-card">
- <h2>Conversation practice</h2><p>Scripted role-play · offline</p>
+ useEffect(()=>()=>audio.current?.abort(),[])
+ function stop(){audio.current?.abort();audio.current=null}
+ async function listen(text:string,slow=false){
+  stop();setError('');const c=new AbortController();audio.current=c
+  if(!await speakLine(text,'zh',c.signal,slow)&&!c.signal.aborted)setError('No audio for this phrase. Install a local Mandarin voice or generate the neural lesson pack.')
+ }
+ function reset(i:number){stop();setError('');setScenario(i);setIndex(0);setAnswer(null);setScore(0);setFinished(false)}
+ return <section className="lab-card lab-conversation">
+ <div className="lab-kicker">BEGINNER · GUIDED CHAT</div><h2>Let's talk</h2><p>Practise everyday Mandarin, one conversation at a time.</p>
  <nav aria-label="Conversation scenario">{scenarios.map((item,i)=><button key={item.title} aria-pressed={i===scenario} onClick={()=>reset(i)}>{item.title}</button>)}</nav>
- {finished?<><h3>Scenario complete</h3><p>{score} of {s.turns.length} replies correct</p><button onClick={()=>reset(scenario)}>Repeat scenario</button></>:<>
- <small>Turn {index+1}/{s.turns.length}</small>
- <p className="lab-hanzi" lang="zh-Hans">{q.prompt}</p>
- <button onClick={()=>setHint(v=>!v)}>{hint?'Hide translation':'Show translation'}</button>
- {hint&&<p>{q.pinyin} · {q.meaning}</p>}
- <p>Say this aloud, then select the matching reply: <strong>{q.reply}</strong></p>
- <div className="lab-actions">{q.choices.map((choice,i)=><button lang="zh-Hans" key={choice} disabled={answer!==null} onClick={()=>{setAnswer(i);onAnswer();if(i===q.correct)setScore(n=>n+1)}}>{choice}</button>)}</div>
- {answer!==null&&<div role="status"><p>{answer===q.correct?'Correct!':'Correct reply:'}</p><p lang="zh-Hans">{q.choices[q.correct]}</p><p>{q.replyPinyin}</p><p>{q.note}</p><button onClick={()=>{if(index+1===s.turns.length)setFinished(true);else{setIndex(i=>i+1);setAnswer(null);setHint(false)}}}>Next</button></div>}
+ {finished?<><h3>Conversation complete</h3><p>{score} of {s.turns.length} replies correct</p><button className="lab-primary" onClick={()=>reset(scenario)}>Repeat conversation</button></>:<>
+ <small>Turn {index+1} of {s.turns.length}</small><progress value={index+1} max={s.turns.length}/>
+ <div className="lab-bubble"><small>Mandarin partner</small><p className="lab-pinyin" lang="zh-Latn-pinyin">{q.pinyin}</p><p className="lab-hanzi" lang="zh-Hans">{q.prompt}</p><p>{q.meaning}</p><div className="lab-actions"><button onClick={()=>void listen(q.prompt)}>▶ Listen</button><button onClick={()=>void listen(q.prompt,true)}>Slow</button></div></div>
+ <p className="lab-kicker">YOUR REPLY</p><p>Say: <strong>{q.reply}</strong></p>
+ <div className="lab-replies">{q.choices.map((choice,i)=><button key={choice} disabled={answer!==null} onClick={()=>{setAnswer(i);onAnswer();if(i===q.correct)setScore(n=>n+1)}}><span className="lab-pinyin" lang="zh-Latn-pinyin">{q.choicePinyin[i]}</span><span lang="zh-Hans">{choice}</span></button>)}</div>
+ {answer!==null&&<div className="lab-bubble lab-feedback" role="status"><strong>{answer===q.correct?'Well done!':'Try this reply:'}</strong><p className="lab-pinyin">{q.replyPinyin}</p><p lang="zh-Hans">{q.choices[q.correct]}</p><p>{q.note}</p><button onClick={()=>void listen(q.choices[q.correct])}>▶ Hear reply</button><button className="lab-primary" onClick={()=>{stop();setError('');if(index+1===s.turns.length)setFinished(true);else{setIndex(i=>i+1);setAnswer(null)}}}>Continue</button></div>}
  </>}
- <p>This activity checks selected replies, not speech. It is not a live AI conversation.</p>
+ {error&&<p role="status">{error}</p>}
+ <small>Guided offline role-play. Replies are selected, not automatically assessed from speech.</small>
  </section>
 }
