@@ -30,3 +30,6 @@ Validate quiz dashboard and expanded audio; continue structured curriculum. Keep
 
 - Per-question spaced repetition committed; validation pending.
 - Added 32 adult vocabulary entries for transport, time, feelings and directions. Audio generation and device verification pending.
+
+## Verified CosyVoice build
+- Run 50657515049 passed at f074b38. [APK ZIP](https://github.com/luke1conroy/KidsTracing/actions/runs/50657515049/artifacts/17379617922). Contains 124 vocabulary entries, not later spaced repetition or 156-entry expansion. Device and native pronunciation checks remain open.
