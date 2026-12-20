@@ -22,3 +22,8 @@ Updated 2026-12-20. Development branch: `feature/mandarin-lab`; draft PR #3. Thi
 
 ## Next
 Validate quiz dashboard and expanded audio; continue structured curriculum. Keep offline lessons free and avoid paid provisioning without approval.
+
+## Course update
+- Seven selectable beginner modules; topic passes recorded at 80% with at least four answered questions. Not a fluency or mastery certification.
+- Audio skips excluded from scored totals. Latest changes pending validation.
+- Web and tutor checks passed for audio-generator commit f074b38; Android build and CosyVoice generation still pending.
