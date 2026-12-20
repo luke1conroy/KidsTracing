@@ -43,6 +43,8 @@ jobs:
       - uses: android-actions/setup-android@v3
       - run: npm ci
       - run: npm run build
+      - name: Use separate preview application ID
+        run: sed -i 's/ie.kidstracing.app/ie.kidstracing.mandarinpreview/; s/appName:\x27KidsTracing\x27/appName:\x27Mandarin Lab Preview\x27/' capacitor.config.ts
       - run: npx cap add android
       - run: npx cap sync android
       - run: bash gradlew assembleDebug
