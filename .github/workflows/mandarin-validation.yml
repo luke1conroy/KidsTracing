@@ -71,9 +71,21 @@ jobs:
           fi
           python scripts/generate-dialogue-audio.py .voice-model/kokoro-multi-lang-v1_1
       - run: npm run build
+        env:
+          VITE_MANDARIN_VOICE_URL: ${{ vars.MANDARIN_VOICE_URL }}
       - name: Use separate preview application ID
         run: sed -i 's/ie.kidstracing.app/ie.kidstracing.mandarinpreview/; s/appName:\x27KidsTracing\x27/appName:\x27Mandarin Lab Preview\x27/' capacitor.config.ts
       - run: npx cap add android
+      - name: Declare Android microphone permission
+        run: |
+          python - <<'PY'
+          from pathlib import Path
+          p=Path('android/app/src/main/AndroidManifest.xml')
+          s=p.read_text()
+          if 'android.permission.RECORD_AUDIO' not in s:
+              s=s.replace('</manifest>', '    <uses-permission android:name="android.permission.RECORD_AUDIO" />\n</manifest>')
+              p.write_text(s)
+          PY
       - run: npx cap sync android
       - run: bash gradlew assembleDebug
         working-directory: android
