@@ -18,7 +18,7 @@ export function SpeakingDrill(){
  const recognition=useRef<Recognition|null>(null)
  const speechTimer=useRef<ReturnType<typeof setTimeout>|null>(null)
  const SpeechRecognition=speechWindow.SpeechRecognition??speechWindow.webkitSpeechRecognition
- useEffect(()=>()=>{if(speechTimer.current)clearTimeout(speechTimer.current);recognition.current?.abort()},[])
+ useEffect(()=>()=>{if(speechTimer.current)clearTimeout(speechTimer.current);const r=recognition.current;recognition.current=null;if(r){r.onresult=null;r.onerror=null;r.onend=null;r.abort()}},[])
  function recognise(){
   if(!SpeechRecognition||recognition.current||status!=='idle')return
   setError('');setTranscript('')
@@ -29,7 +29,7 @@ export function SpeakingDrill(){
    r.onerror=e=>{if(alive.current)setError('Speech recognition: '+e.error)}
    r.onend=()=>{if(speechTimer.current)clearTimeout(speechTimer.current);recognition.current=null;if(alive.current)setRecognising(false)}
    setRecognising(true);r.start();speechTimer.current=setTimeout(()=>r.abort(),15000)
-  }catch{recognition.current=null;setRecognising(false);setError('Speech recognition could not start.')}
+  }catch{if(speechTimer.current)clearTimeout(speechTimer.current);recognition.current=null;setRecognising(false);setError('Speech recognition could not start.')}
  }
  const q=sentences[index]
  function clearClip(){if(clip.current)URL.revokeObjectURL(clip.current);clip.current='';setUrl('')}
