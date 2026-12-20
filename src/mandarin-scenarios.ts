@@ -9,4 +9,134 @@ export const scenarios=[
  {title:'Getting around',turns:[
  {prompt:'你要去哪儿？',pinyin:'Nǐ yào qù nǎr?',meaning:'Where are you going?',reply:'I am going to the train station.',choices:['我去学校。','我在家。','我要去火车站。'],choicePinyin:["Wǒ qù xuéxiào.","Wǒ zài jiā.","Wǒ yào qù huǒchēzhàn."],correct:2,replyPinyin:'Wǒ yào qù huǒchēzhàn.',note:'去 (qù) + place expresses a destination.'},
  {prompt:'你听懂了吗？',pinyin:'Nǐ tīng dǒng le ma?',meaning:'Did you understand?',reply:'Please say it again.',choices:['请再说一遍。','我吃过了。','很好吃。'],choicePinyin:["Qǐng zài shuō yí biàn.","Wǒ chī guo le.","Hěn hǎochī."],correct:0,replyPinyin:'Qǐng zài shuō yí biàn.',note:'再 (zài) + verb means to do something again.'}]}
+,
+  {
+    "title": "Meeting someone",
+    "turns": [
+      {
+        "prompt": "你叫什么名字？",
+        "pinyin": "Nǐ jiào shénme míngzi?",
+        "meaning": "What is your name?",
+        "reply": "My name is Li Ming.",
+        "choices": [
+          "我叫李明。",
+          "我很好。",
+          "我在家。"
+        ],
+        "choicePinyin": [
+          "Wǒ jiào Lǐ Míng.",
+          "Wǒ hěn hǎo.",
+          "Wǒ zài jiā."
+        ],
+        "correct": 0,
+        "replyPinyin": "Wǒ jiào Lǐ Míng.",
+        "note": "叫 (jiào) introduces your name."
+      },
+      {
+        "prompt": "你是哪国人？",
+        "pinyin": "Nǐ shì nǎ guó rén?",
+        "meaning": "What country are you from?",
+        "reply": "I am Irish.",
+        "choices": [
+          "我是老师。",
+          "我是爱尔兰人。",
+          "我想喝水。"
+        ],
+        "choicePinyin": [
+          "Wǒ shì lǎoshī.",
+          "Wǒ shì Ài'ěrlán rén.",
+          "Wǒ xiǎng hē shuǐ."
+        ],
+        "correct": 1,
+        "replyPinyin": "Wǒ shì Ài'ěrlán rén.",
+        "note": "国 (guó) means country."
+      }
+    ]
+  },
+  {
+    "title": "Shopping for clothes",
+    "turns": [
+      {
+        "prompt": "你喜欢这件吗？",
+        "pinyin": "Nǐ xǐhuan zhè jiàn ma?",
+        "meaning": "Do you like this one?",
+        "reply": "Yes, I like it.",
+        "choices": [
+          "我不知道。",
+          "我很累。",
+          "我喜欢。"
+        ],
+        "choicePinyin": [
+          "Wǒ bù zhīdào.",
+          "Wǒ hěn lèi.",
+          "Wǒ xǐhuan."
+        ],
+        "correct": 2,
+        "replyPinyin": "Wǒ xǐhuan.",
+        "note": "件 (jiàn) is a measure word for clothing."
+      },
+      {
+        "prompt": "你要买这件吗？",
+        "pinyin": "Nǐ yào mǎi zhè jiàn ma?",
+        "meaning": "Do you want to buy this one?",
+        "reply": "How much does it cost?",
+        "choices": [
+          "多少钱？",
+          "几点了？",
+          "你好吗？"
+        ],
+        "choicePinyin": [
+          "Duōshao qián?",
+          "Jǐ diǎn le?",
+          "Nǐ hǎo ma?"
+        ],
+        "correct": 0,
+        "replyPinyin": "Duōshao qián?",
+        "note": "多少钱 asks the price."
+      }
+    ]
+  },
+  {
+    "title": "Making weekend plans",
+    "turns": [
+      {
+        "prompt": "周末你想做什么？",
+        "pinyin": "Zhōumò nǐ xiǎng zuò shénme?",
+        "meaning": "What do you want to do this weekend?",
+        "reply": "I want to go to the park.",
+        "choices": [
+          "我想睡觉。",
+          "我想去公园。",
+          "我不饿。"
+        ],
+        "choicePinyin": [
+          "Wǒ xiǎng shuìjiào.",
+          "Wǒ xiǎng qù gōngyuán.",
+          "Wǒ bú è."
+        ],
+        "correct": 1,
+        "replyPinyin": "Wǒ xiǎng qù gōngyuán.",
+        "note": "想去 (xiǎng qù) means want to go."
+      },
+      {
+        "prompt": "我们几点见面？",
+        "pinyin": "Wǒmen jǐ diǎn jiànmiàn?",
+        "meaning": "What time shall we meet?",
+        "reply": "Ten in the morning.",
+        "choices": [
+          "明天见。",
+          "在家里。",
+          "上午十点。"
+        ],
+        "choicePinyin": [
+          "Míngtiān jiàn.",
+          "Zài jiālǐ.",
+          "Shàngwǔ shí diǎn."
+        ],
+        "correct": 2,
+        "replyPinyin": "Shàngwǔ shí diǎn.",
+        "note": "上午 (shàngwǔ) means before noon."
+      }
+    ]
+  }
 ] as const
