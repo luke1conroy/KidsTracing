@@ -1,5 +1,5 @@
 import {useEffect,useState} from 'react'
-import {mandarin} from './mandarin'
+import {adultVocabulary as mandarin} from './mandarin-adult-vocabulary'
 import {toneQuestions,toneLabels,sentences} from './mandarin-drills'
 import {canPronounce,playPronunciation,stopPronunciation} from './pronunciation'
 type Question={id:string;prompt:string;options:string[];answer:string;hanzi:string;pinyin:string;english:string;audio?:boolean;theme?:string;level?:number}
