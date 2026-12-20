@@ -3,6 +3,7 @@ import {guidedCharacters,guidedWords} from './chinese-practice'
 import {canPronounce,playPronunciation,stopPronunciation} from './pronunciation'
 import './mandarin-lab.css'
 import {ToneDrill,SentenceDrill} from './mandarin-drill-ui'
+import {ConversationDrill} from './mandarin-conversation'
 import {ListeningDrill} from './mandarin-listening'
 import {emptyStats,recordAnswer,recommendSkill,skills,skillLabels,type Skill,type SkillStats} from './mandarin-learning'
 
@@ -12,10 +13,10 @@ type Progress=Record<string,Review>
 const key='mandarinlab:reviews:v1'
 const day=86400000
 const statsKey='mandarinlab:skills:v1'
-function loadStats():SkillStats{
+function loadStats(storageKey:string):SkillStats{
  const result=emptyStats()
  try{
-  const saved=JSON.parse(localStorage.getItem(statsKey)??'{}')
+  const saved=JSON.parse(localStorage.getItem(storageKey)??'{}')
   for(const skill of skills){
    const value=saved?.[skill]
    if(value&&Number.isSafeInteger(value.attempts)&&Number.isSafeInteger(value.correct)&&value.correct>=0&&value.attempts>=value.correct)result[skill]=value
@@ -23,9 +24,9 @@ function loadStats():SkillStats{
  }catch{}
  return result
 }
-function load():Progress{
+function load(storageKey:string):Progress{
  try{
-  const value=JSON.parse(localStorage.getItem(key)??'{}')
+  const value=JSON.parse(localStorage.getItem(storageKey)??'{}')
   if(!value||typeof value!=='object'||Array.isArray(value))return {}
   return Object.fromEntries(Object.entries(value).filter(([id,r])=>{
    const v=r as Review|null
@@ -33,13 +34,15 @@ function load():Progress{
   })) as Progress
  }catch{return {}}
 }
-export function MandarinLab({onExit}:{onExit:()=>void}){
- const [progress,setProgress]=useState(load)
- const [mode,setMode]=useState<Skill|'dashboard'>('recall')
- const [stats,setStats]=useState(loadStats)
+function Learner({onExit,profile,onSwitch}:{onExit:()=>void;profile:string;onSwitch:()=>void}){
+ const reviewKey=profile==='default'?key:key+':'+profile
+ const skillKey=profile==='default'?statsKey:statsKey+':'+profile
+ const [progress,setProgress]=useState(()=>load(reviewKey))
+ const [mode,setMode]=useState<Skill|'dashboard'|'conversation'>('recall')
+ const [stats,setStats]=useState(()=>loadStats(skillKey))
  const recommended=recommendSkill(stats)
  function report(skill:Skill,correct:boolean){setStats(s=>recordAnswer(s,skill,correct))}
- useEffect(()=>{try{localStorage.setItem(statsKey,JSON.stringify(stats))}catch{setStorageHint('Progress could not be saved on this device.')}},[stats])
+ useEffect(()=>{try{localStorage.setItem(skillKey,JSON.stringify(stats))}catch{setStorageHint('Progress could not be saved on this device.')}},[stats])
  const [now,setNow]=useState(Date.now)
  const [revealedId,setRevealedId]=useState<string|null>(null)
  const [direction,setDirection]=useState<'english'|'chinese'>('english')
@@ -50,7 +53,7 @@ export function MandarinLab({onExit}:{onExit:()=>void}){
  const card=due[0]??fresh[0]
  const revealed=!!card&&revealedId===card.word
  function setRevealed(value:boolean){setRevealedId(value&&card?card.word:null)}
- useEffect(()=>{try{localStorage.setItem(key,JSON.stringify(progress))}catch{setStorageHint('Progress could not be saved on this device.')}},[progress])
+ useEffect(()=>{try{localStorage.setItem(reviewKey,JSON.stringify(progress))}catch{setStorageHint('Progress could not be saved on this device.')}},[progress])
  useEffect(()=>{const timer=window.setInterval(()=>setNow(Date.now()),1000);return()=>{window.clearInterval(timer);stopPronunciation()}},[])
  function grade(correct:boolean){
   if(!card||!revealed)return
@@ -67,9 +70,9 @@ export function MandarinLab({onExit}:{onExit:()=>void}){
   if(!(await playPronunciation(card.word,'zh')))setAudioHint('Audio unavailable on this device.')
  }
  return <main className="mandarin-lab">
-  <header><button type="button" onClick={onExit}>‹ KidsTracing</button><h1>Mandarin Lab</h1></header>
-  <nav aria-label="Learning activity">{([["recall","Vocabulary"],["tones","Tones"],["sentences","Sentences"],["listening","Listening"],["dashboard","Progress"]] as const).map(([id,label])=><button key={id} aria-pressed={mode===id} onClick={()=>{stopPronunciation();setMode(id)}}>{label}</button>)}</nav>
-  {mode==='dashboard'?<section className="lab-card"><h2>Your progress</h2><p>Recommended next: {skillLabels[recommended]}</p><button onClick={()=>setMode(recommended)}>Practise recommended skill</button>{skills.map(skill=>{const s=stats[skill];const percent=s.attempts?Math.round(s.correct/s.attempts*100):0;return <div key={skill} className="lab-skill"><p>{skillLabels[skill]} · {s.attempts?percent+'% correct':'Not practised'} ({s.attempts} attempts)</p><progress aria-label={skillLabels[skill]+' accuracy'} value={percent} max={100}/></div>})}<p>Recommendations establish a five-answer baseline for each skill, then prioritise the lowest recorded accuracy. Vocabulary scores are self-rated.</p></section>:mode==='listening'?<ListeningDrill onAnswer={correct=>report('listening',correct)}/>:mode==='tones'?<ToneDrill onAnswer={correct=>report('tones',correct)}/>:mode==='sentences'?<SentenceDrill onAnswer={correct=>report('sentences',correct)}/>:<>
+  <header><button type="button" onClick={onExit}>‹ KidsTracing</button><h1>Mandarin Lab</h1><button onClick={onSwitch}>Switch learner</button></header>
+  <nav aria-label="Learning activity">{([["recall","Vocabulary"],["tones","Tones"],["sentences","Sentences"],["listening","Listening"],["conversation","Conversation"],["dashboard","Progress"]] as const).map(([id,label])=><button key={id} aria-pressed={mode===id} onClick={()=>{stopPronunciation();setMode(id)}}>{label}</button>)}</nav>
+  {mode==='conversation'?<ConversationDrill/>:mode==='dashboard'?<section className="lab-card"><h2>Your progress</h2><p>Recommended next: {skillLabels[recommended]}</p><button onClick={()=>setMode(recommended)}>Practise recommended skill</button>{skills.map(skill=>{const s=stats[skill];const percent=s.attempts?Math.round(s.correct/s.attempts*100):0;return <div key={skill} className="lab-skill"><p>{skillLabels[skill]} · {s.attempts?percent+'% correct':'Not practised'} ({s.attempts} attempts)</p><progress aria-label={skillLabels[skill]+' accuracy'} value={percent} max={100}/></div>})}<p>Recommendations establish a five-answer baseline for each skill, then prioritise the lowest recorded accuracy. Vocabulary scores are self-rated.</p></section>:mode==='listening'?<ListeningDrill onAnswer={correct=>report('listening',correct)}/>:mode==='tones'?<ToneDrill onAnswer={correct=>report('tones',correct)}/>:mode==='sentences'?<SentenceDrill onAnswer={correct=>report('sentences',correct)}/>:<>
   <p>Recall the answer aloud before revealing it. Rate yourself to schedule your next review.</p>
   <div className="lab-stats"><span>Studied: {Object.keys(progress).length}/{deck.length}</span><span>Due: {due.length}</span><span>New: {fresh.length}</span></div>
   <nav aria-label="Recall direction">
@@ -88,4 +91,36 @@ export function MandarinLab({onExit}:{onExit:()=>void}){
   </>}
   {storageHint&&<p role="status">{storageHint}</p>}
  </main>
+}
+
+type Profile={id:string;name:string}
+const profileKey='mandarinlab:profiles:v1'
+function readProfiles():Profile[]{
+ try{
+  const saved=JSON.parse(localStorage.getItem(profileKey)??'[]')
+  if(Array.isArray(saved))return [{id:'default',name:'Learner 1'},...saved.filter(p=>p&&typeof p.id==='string'&&/^p-[a-z0-9-]+$/.test(p.id)&&typeof p.name==='string'&&p.name.trim())]
+ }catch{}
+ return [{id:'default',name:'Learner 1'}]
+}
+export function MandarinLab({onExit}:{onExit:()=>void}){
+ const [profiles,setProfiles]=useState(readProfiles)
+ const [selected,setSelected]=useState<string|null>(null)
+ const [name,setName]=useState('')
+ const [error,setError]=useState('')
+ function add(){
+  const clean=name.trim()
+  if(!clean)return
+  const id='p-'+Date.now().toString(36)+'-'+Math.random().toString(36).slice(2,10)
+  const next=[...profiles,{id,name:clean}]
+  try{localStorage.setItem(profileKey,JSON.stringify(next.filter(p=>p.id!=='default')))}
+  catch{setError('Could not save a new learner on this device.');return}
+  setProfiles(next);setName('');setError('');setSelected(id)
+ }
+ if(selected)return <Learner key={selected} profile={selected} onExit={onExit} onSwitch={()=>{stopPronunciation();setSelected(null)}}/>
+ return <main className="mandarin-lab"><header><button onClick={onExit}>‹ KidsTracing</button><h1>Choose learner</h1></header>
+ <p>Each learner has separate vocabulary reviews and skill scores on this device.</p>
+ <div className="lab-actions">{profiles.map(p=><button key={p.id} onClick={()=>setSelected(p.id)}>{p.name}</button>)}</div>
+ <form onSubmit={e=>{e.preventDefault();add()}}><label>New learner <input value={name} maxLength={40} onChange={e=>setName(e.target.value)}/></label><button disabled={!name.trim()}>Add learner</button></form>
+ {error&&<p role="status">{error}</p>}
+ <p>Local profiles are not password-protected accounts. Existing Mandarin progress belongs to Learner 1.</p></main>
 }
