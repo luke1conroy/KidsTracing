@@ -76,8 +76,67 @@ app.MapPost("/api/tutor", async (TutorRequest input, HttpContext context, IHttpC
         return Results.Problem("Tutor request timed out.", statusCode:504);
     } finally { gate.Release(); }
 });
+// Separate opt-in quota for live voice. Default zero: no paid sessions.
+var voiceModel = Environment.GetEnvironmentVariable("MANDARIN_REALTIME_MODEL");
+var voiceLimit = int.TryParse(Environment.GetEnvironmentVariable("MANDARIN_REALTIME_DAILY_LIMIT"), out var configuredVoiceLimit) ? Math.Clamp(configuredVoiceLimit, 0, 5) : 0;
+var voiceQuotaFile = Path.Combine(quotaDirectory, "voice-quota.json");
+app.MapPost("/api/voice/session", async (VoiceOffer input, HttpContext context, IHttpClientFactory factory, CancellationToken ct) => {
+    if (string.IsNullOrWhiteSpace(apiKey) || string.IsNullOrWhiteSpace(accessToken) || string.IsNullOrWhiteSpace(voiceModel) || voiceLimit == 0)
+        return Results.Problem("Live voice is disabled or not configured.", statusCode:503);
+    if (!CryptographicOperations.FixedTimeEquals(Encoding.UTF8.GetBytes(context.Request.Headers.Authorization.ToString()), Encoding.UTF8.GetBytes("Bearer " + accessToken)))
+        return Results.Unauthorized();
+    if (string.IsNullOrWhiteSpace(input.Sdp) || input.Sdp.Length > 12000 || !input.Sdp.StartsWith("v=0"))
+        return Results.BadRequest();
+    if (!await gate.WaitAsync(0, ct)) return Results.StatusCode(429);
+    try {
+        try {
+            Directory.CreateDirectory(quotaDirectory);
+            var today = DateOnly.FromDateTime(DateTime.UtcNow);
+            var quota = File.Exists(voiceQuotaFile) ? JsonSerializer.Deserialize<Quota>(await File.ReadAllTextAsync(voiceQuotaFile, ct)) ?? throw new JsonException() : new Quota(today, 0);
+            if (quota.Day > today || quota.Requests < 0) throw new JsonException();
+            var used = quota.Day == today ? quota.Requests : 0;
+            if (used >= voiceLimit) return Results.StatusCode(429);
+            await File.WriteAllTextAsync(voiceQuotaFile + ".tmp", JsonSerializer.Serialize(new Quota(today, used + 1)), ct);
+            File.Move(voiceQuotaFile + ".tmp", voiceQuotaFile, true);
+        } catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or JsonException) {
+            return Results.Problem("Cannot verify voice allowance.", statusCode:503);
+        }
+        var session = new {
+            type = "realtime", model = voiceModel,
+            instructions = "You are a warm, natural Mandarin conversation tutor for an adult absolute beginner. Start with a simple greeting. Speak slowly but naturally, one short Mandarin sentence at a time, with a short English meaning. Listen patiently, allow pauses, accept English or Mandarin, and ask one easy follow-up. If the learner makes a mistake, gently model the correct phrase, explain briefly in English, and invite a retry. Never pretend to hear a specific tone error when uncertain. Do not request personal data. After each spoken reply call show_learning_card once with the exact Mandarin spoken, matching tone-marked pinyin, English meaning, and a brief English-only correction (empty if none). Include the learner's Mandarin and its pinyin if understood, otherwise leave both empty. The card is silent UI metadata; do not read JSON or field names aloud. After receiving the tool acknowledgement, wait for the learner.",
+            audio = new {
+                input = new { turn_detection = new { type = "server_vad", silence_duration_ms = 1000, prefix_padding_ms = 300, threshold = 0.5, create_response = true, interrupt_response = true } },
+                output = new { voice = "marin" }
+            },
+            output_modalities = new[] { "audio" },
+            tools = new[] { new {
+                type = "function", name = "show_learning_card", description = "Display a bilingual learning card for the spoken reply, without speaking the metadata.",
+                parameters = new { type = "object", properties = new {
+                    hanzi = new { type = "string" }, pinyin = new { type = "string" }, english = new { type = "string" },
+                    correction = new { type = "string" }, learnerHanzi = new { type = "string" }, learnerPinyin = new { type = "string" }
+                }, required = new[] { "hanzi", "pinyin", "english", "correction", "learnerHanzi", "learnerPinyin" }, additionalProperties = false }
+            } },
+            tool_choice = "auto", max_output_tokens = 600
+        };
+        using var request = new HttpRequestMessage(HttpMethod.Post, "v1/realtime/calls");
+        request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", apiKey);
+        using var form = new MultipartFormDataContent();
+        form.Add(new StringContent(input.Sdp, Encoding.UTF8, "application/sdp"), "sdp");
+        form.Add(new StringContent(JsonSerializer.Serialize(session), Encoding.UTF8, "application/json"), "session");
+        request.Content = form;
+        using var response = await factory.CreateClient("tutor").SendAsync(request, ct);
+        if (!response.IsSuccessStatusCode) return Results.Problem("Voice provider rejected the session.", statusCode:502);
+        context.Response.Headers.CacheControl = "no-store";
+        return Results.Ok(new { sdp = await response.Content.ReadAsStringAsync(ct) });
+    } catch (HttpRequestException) {
+        return Results.Problem("Voice provider unavailable.", statusCode:502);
+    } catch (OperationCanceledException) when (!ct.IsCancellationRequested) {
+        return Results.Problem("Voice connection timed out.", statusCode:504);
+    } finally { gate.Release(); }
+});
 app.Run();
 record TutorRequest(string? Message, TutorTurn[]? History);
 record TutorTurn(string? Role, string? Text);
 
 record Quota(DateOnly Day, int Requests);
+record VoiceOffer(string? Sdp);
