@@ -1,0 +1,34 @@
+import {useEffect,useState} from 'react'
+import {mandarin} from './mandarin'
+import {toneQuestions,toneLabels,sentences} from './mandarin-drills'
+import {canPronounce,playPronunciation,stopPronunciation} from './pronunciation'
+type Question={id:string;prompt:string;options:string[];answer:string;hanzi:string;pinyin:string;english:string;audio?:boolean}
+function shuffle<T,>(items:readonly T[]):T[]{const a=[...items];for(let i=a.length-1;i>0;i--){const j=Math.floor(Math.random()*(i+1));[a[i],a[j]]=[a[j],a[i]]}return a}
+function questions():Question[]{
+ const words=mandarin.flatMap(w=>{
+  const others=shuffle(mandarin.filter(x=>x.theme===w.theme&&x.english!==w.english&&x.word!==w.word))
+  const options=shuffle([...new Set([w.english,...others.map(x=>x.english)])].slice(0,4))
+  if(options.length!==4)return []
+  const base={hanzi:w.word,pinyin:w.pinyin,english:w.english,options,answer:w.english}
+  return [{...base,id:'word:'+w.word,prompt:'What does this word mean?'},...(canPronounce(w.word,'zh')?[{...base,id:'audio:'+w.word,prompt:'Listen and choose the meaning.',audio:true}]:[])]
+ })
+ const tones=toneQuestions.map(t=>({id:'tone:'+t.hanzi,prompt:'Which tone is marked in this pinyin?',options:[...toneLabels],answer:toneLabels[t.tone],hanzi:t.hanzi,pinyin:t.pinyin,english:t.meaning}))
+ const gaps=sentences.map(s=>{const i=1;const answer=s.tokens[i];return {id:'gap:'+s.english,prompt:s.english+' — '+s.tokens.map((t,j)=>j===i?'□':t).join(' '),options:shuffle([answer,...shuffle([...new Set(sentences.flatMap(x=>[...x.tokens]))].filter(t=>t!==answer&&!s.tokens.some(x=>x===t))).slice(0,3)]),answer,hanzi:s.tokens.join(''),pinyin:s.pinyin,english:s.english}})
+ return [...words,...tones,...gaps]
+}
+type Misses=Record<string,number>
+function load(key:string):Misses{try{return Object.fromEntries(Object.entries(JSON.parse(localStorage.getItem(key)??'{}')).filter(([k,v])=>k.length<200&&typeof v==='number'&&Number.isSafeInteger(v)&&v>0)) as Misses}catch{return {}}}
+function session(misses:Misses){const pool=shuffle(questions());const weak=pool.filter(q=>misses[q.id]).sort((a,b)=>misses[b.id]-misses[a.id]).slice(0,4);const used=new Set(weak.map(q=>q.id));const result=[...weak];for(const prefix of ['word:','audio:','tone:','gap:']){const q=pool.find(q=>q.id.startsWith(prefix)&&!used.has(q.id));if(q){result.push(q);used.add(q.id)}}return shuffle([...result,...pool.filter(q=>!used.has(q.id)).slice(0,10-result.length)])}
+export function MixedQuiz({profile}:{profile:string}){
+ const key='mandarinlab:quiz-misses:v1:'+profile
+ const [misses,setMisses]=useState(()=>load(key))
+ const [items,setItems]=useState(()=>session(misses))
+ const [index,setIndex]=useState(0),[selected,setSelected]=useState<string|null>(null),[score,setScore]=useState(0),[hint,setHint]=useState(false),[audioError,setAudioError]=useState(false),[storageError,setStorageError]=useState(false)
+ const q=items[index]
+ useEffect(()=>()=>stopPronunciation(),[])
+ useEffect(()=>{try{localStorage.setItem(key,JSON.stringify(misses))}catch{setStorageError(true)}},[key,misses])
+ function answer(value:string){if(selected!==null||!q)return;setSelected(value);const correct=value===q.answer;setScore(s=>s+Number(correct));setMisses(m=>{const next={...m};if(correct){if(next[q.id]>1)next[q.id]--;else delete next[q.id]}else next[q.id]=(next[q.id]??0)+1;return next})}
+ function next(){stopPronunciation();setIndex(i=>i+1);setSelected(null);setHint(false);setAudioError(false)}
+ function restart(){setItems(session(misses));setIndex(0);setSelected(null);setScore(0);setHint(false);setAudioError(false)}
+ return <section className="lab-card"><small className="lab-kicker">DAILY QUIZ · OFFLINE</small>{!q?<><h2>{score}/{items.length} correct</h2><p>{Object.keys(misses).length} questions queued for revision.</p><button onClick={restart}>Start another quiz</button></>:<><p>Question {index+1} of {items.length} · {score} correct</p><progress value={index} max={items.length} aria-label="Quiz progress"/><h2>{q.prompt}</h2>{!q.audio&&!q.id.startsWith('gap:')&&<p className="lab-hanzi">{q.id.startsWith('tone:')?q.pinyin:q.hanzi}</p>}{q.audio&&<button onClick={async()=>setAudioError(!(await playPronunciation(q.hanzi,'zh')))}>Listen again</button>}{audioError&&<p role="status">Audio unavailable. Use the pinyin hint or skip.</p>}{!q.id.startsWith('tone:')&&(!q.id.startsWith('gap:')||selected!==null)&&<button onClick={()=>setHint(h=>!h)}>{hint?'Hide pinyin':'Show pinyin hint'}</button>}{hint&&<p className="lab-pinyin">{q.pinyin}</p>}<div className="lab-menu-items">{q.options.map(o=><button key={o} disabled={selected!==null} onClick={()=>answer(o)}><span>{o}</span>{selected!==null&&o===q.answer&&<span>✓</span>}{selected===o&&o!==q.answer&&<span>✗</span>}</button>)}</div>{selected!==null?<div aria-live="polite"><h3>{selected===q.answer?'Correct!':'Not quite — '+q.answer}</h3><p className="lab-pinyin">{q.pinyin}</p><p className="lab-hanzi">{q.hanzi}</p><p>{q.english}</p>{canPronounce(q.hanzi,'zh')&&<button onClick={()=>void playPronunciation(q.hanzi,'zh')}>Hear correct answer</button>}<button onClick={next}>Continue</button></div>:audioError&&<button onClick={next}>Skip unavailable audio</button>}</>}{storageError&&<p role="status">Quiz revision could not be saved.</p>}</section>
+}
