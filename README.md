@@ -1,3 +1,5 @@
+[**Download the latest verified Android APK (ZIP)**](https://github.com/luke1conroy/KidsTracing/actions/runs/50645432064/artifacts/17374390447) · expires 3 January 2027. Extract `app-debug.apk`.
+
 # KidsTracing
 
 An offline tracing app for young children. Practise **uppercase letters A–Z**, **numbers 1–100**, **eight shapes**, and **100 beginner Mandarin lessons** with tone-marked Pinyin and English.
@@ -90,7 +92,7 @@ The successful CI build verifies compilation and automated tests, not device beh
 
 ### Download Mandarin Lab Android preview
 
-[Download the latest verified preview APK (ZIP)](https://github.com/luke1conroy/KidsTracing/actions/runs/50639257312/artifacts/17371168150) — built 20 December 2026; expires 3 January 2027. Sign in to GitHub, extract `app-debug.apk`, and install alongside KidsTracing. For newer builds, see [Mandarin Lab validation runs](https://github.com/luke1conroy/KidsTracing/actions/workflows/mandarin-validation.yml?query=branch%3Afeature%2Fmandarin-lab). Device testing remains outstanding.
+[Download the latest verified preview APK (ZIP)](https://github.com/luke1conroy/KidsTracing/actions/runs/50645432064/artifacts/17374390447) — built 20 December 2026; expires 3 January 2027. Sign in to GitHub, extract `app-debug.apk`, and install alongside KidsTracing. For newer builds, see [Mandarin Lab validation runs](https://github.com/luke1conroy/KidsTracing/actions/workflows/mandarin-validation.yml?query=branch%3Afeature%2Fmandarin-lab). Device testing remains outstanding.
 
 ### Drive & listen (development preview)
 
@@ -100,7 +102,7 @@ While parked, choose a learner, open **Drive & listen**, connect Bluetooth and s
 
 The adult UI has a refreshed mobile layout and pinyin-first guided chat, sentence tiles, recall and speaking prompts. Guided chat has normal and slow replay. Drive & listen offers everyday dialogue playback with English meanings, or vocabulary review. Android CI generates a separate adult audio pack using the public Kokoro v1.1-zh neural model (female and male Mandarin voices, British English narration), so these scripted dialogues do not require a cloud API key. The children's original recordings are unchanged. For a local build with the same audio, install Python sherpa-onnx and FFmpeg, extract the model linked in PRONUNCIATION.md, then run `python scripts/generate-dialogue-audio.py /path/to/kokoro-multi-lang-v1_1` before `npm run build`. Without generated recordings, compatible local system voices are used where available. Voice quality, device playback and screen-off behaviour require listening tests.
 
-The local developer AI tutor now requests paired Chinese, pinyin and English in a structured reply, with normal/slow replay through local voices. It is still not a live Android AI voice conversation; cloud realtime voice, Azure speech integration, automatic pinyin for arbitrary text, and pronunciation scoring remain future work. No new paid API calls are made by this build. The previous direct APK link predates 2.0; use the validation runs for the new build until its artifact is verified.
+The local developer AI tutor now requests paired Chinese, pinyin and English in a structured reply, with normal/slow replay through local voices. It is still not a live Android AI voice conversation; cloud realtime voice, Azure speech integration, automatic pinyin for arbitrary text, and pronunciation scoring remain future work. No new paid API calls are made by this build. The verified preview APK linked above includes the 2.0 offline dialogue pack and UI. Live voice remains a developer preview.
 
 ### Live voice tutor (issue #4, local developer preview)
 
