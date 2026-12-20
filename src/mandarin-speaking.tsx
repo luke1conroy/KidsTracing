@@ -1,6 +1,8 @@
 import {useEffect,useRef,useState} from 'react'
 import {transcriptMatch} from './mandarin-speech-match'
 import {sentences} from './mandarin-drills'
+type Recognition={lang:string;continuous:boolean;interimResults:boolean;onresult:((event:{results:ArrayLike<ArrayLike<{transcript:string}>>})=>void)|null;onerror:((event:{error:string})=>void)|null;onend:(()=>void)|null;start:()=>void;abort:()=>void}
+const speechWindow=window as Window & {SpeechRecognition?:new()=>Recognition;webkitSpeechRecognition?:new()=>Recognition}
 export function SpeakingDrill(){
  const [index,setIndex]=useState(0)
  const [status,setStatus]=useState<'idle'|'starting'|'recording'>('idle')
@@ -12,6 +14,23 @@ export function SpeakingDrill(){
  const timer=useRef<ReturnType<typeof setTimeout>|null>(null)
  const clip=useRef('')
  const [transcript,setTranscript]=useState('')
+ const [recognising,setRecognising]=useState(false)
+ const recognition=useRef<Recognition|null>(null)
+ const speechTimer=useRef<ReturnType<typeof setTimeout>|null>(null)
+ const SpeechRecognition=speechWindow.SpeechRecognition??speechWindow.webkitSpeechRecognition
+ useEffect(()=>()=>{if(speechTimer.current)clearTimeout(speechTimer.current);recognition.current?.abort()},[])
+ function recognise(){
+  if(!SpeechRecognition||recognition.current||status!=='idle')return
+  setError('');setTranscript('')
+  try{
+   const r=new SpeechRecognition();recognition.current=r
+   r.lang='zh-CN';r.continuous=false;r.interimResults=false
+   r.onresult=e=>{if(alive.current)setTranscript(e.results[0]?.[0]?.transcript??'')}
+   r.onerror=e=>{if(alive.current)setError('Speech recognition: '+e.error)}
+   r.onend=()=>{if(speechTimer.current)clearTimeout(speechTimer.current);recognition.current=null;if(alive.current)setRecognising(false)}
+   setRecognising(true);r.start();speechTimer.current=setTimeout(()=>r.abort(),15000)
+  }catch{recognition.current=null;setRecognising(false);setError('Speech recognition could not start.')}
+ }
  const q=sentences[index]
  function clearClip(){if(clip.current)URL.revokeObjectURL(clip.current);clip.current='';setUrl('')}
  function stop(){if(recorder.current?.state==='recording')recorder.current.stop()}
@@ -38,11 +57,13 @@ export function SpeakingDrill(){
   }catch(e){stream.current?.getTracks().forEach(t=>t.stop());stream.current=null;if(alive.current){setError(e instanceof Error?e.message:'Microphone unavailable.');setStatus('idle')}}
  }
  return <section className="lab-card"><h2>Speaking practice</h2><p>{q.english}</p><p className="lab-hanzi" lang="zh-Hans">{q.tokens.join('')}</p><p>{q.pinyin}</p><p>Read the sentence aloud, then listen to your own recording. Recordings stay in memory and are not uploaded or scored.</p>
- <button disabled={status==='starting'} onClick={()=>status==='recording'?stop():void start()}>{status==='recording'?'Stop recording':status==='starting'?'Waiting for microphone…':'Record (up to 15 seconds)'}</button>
+ <button disabled={status==='starting'||recognising} onClick={()=>status==='recording'?stop():void start()}>{status==='recording'?'Stop recording':status==='starting'?'Waiting for microphone…':'Record (up to 15 seconds)'}</button>
  {url&&<audio controls src={url}/>}
+ <p>Optional speech recognition may send microphone audio to your browser or device speech service. It is not guaranteed to work offline.</p>
+ {SpeechRecognition?<button disabled={status!=='idle'} onClick={()=>recognising?recognition.current?.abort():recognise()}>{recognising?'Stop recognition':'Recognise Mandarin speech'}</button>:<p>Automatic speech recognition is unavailable on this device. Use recording or manual transcript comparison.</p>}
  <label>Optional transcript comparison (type what you said or paste a transcript)<input value={transcript} onChange={e=>setTranscript(e.target.value)}/></label>
  {transcript.trim()&&<p role="status">{transcriptMatch(q.tokens.join(''),transcript)?'Text matches the target.':'Text differs from the target.'} This checks written words only, not pronunciation or tones.</p>}
  {error&&<p role="status">{error}</p>}
- <button disabled={status!=='idle'} onClick={()=>{clearClip();setTranscript('');setError('');setIndex(i=>(i+1)%sentences.length)}}>Next sentence</button>
+ <button disabled={status!=='idle'||recognising} onClick={()=>{clearClip();setTranscript('');setError('');setIndex(i=>(i+1)%sentences.length)}}>Next sentence</button>
  </section>
 }
