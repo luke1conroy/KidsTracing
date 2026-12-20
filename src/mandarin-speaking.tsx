@@ -56,7 +56,7 @@ export function SpeakingDrill(){
    r.start();setStatus('recording');timer.current=setTimeout(stop,15000)
   }catch(e){stream.current?.getTracks().forEach(t=>t.stop());stream.current=null;if(alive.current){setError(e instanceof Error?e.message:'Microphone unavailable.');setStatus('idle')}}
  }
- return <section className="lab-card"><h2>Speaking practice</h2><p>{q.english}</p><p className="lab-hanzi" lang="zh-Hans">{q.tokens.join('')}</p><p>{q.pinyin}</p><p>Read the sentence aloud, then listen to your own recording. Recordings stay in memory and are not uploaded or scored.</p>
+ return <section className="lab-card"><h2>Speaking practice</h2><p>{q.english}</p><p className="lab-pinyin" lang="zh-Latn-pinyin">{q.pinyin}</p><p className="lab-hanzi" lang="zh-Hans">{q.tokens.join('')}</p><p>Read the sentence aloud, then listen to your own recording. Recordings stay in memory and are not uploaded or scored.</p>
  <button disabled={status==='starting'||recognising} onClick={()=>status==='recording'?stop():void start()}>{status==='recording'?'Stop recording':status==='starting'?'Waiting for microphone…':'Record (up to 15 seconds)'}</button>
  {url&&<audio controls src={url}/>}
  <p>Optional speech recognition may send microphone audio to your browser or device speech service. It is not guaranteed to work offline.</p>
