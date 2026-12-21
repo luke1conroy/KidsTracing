@@ -139,4 +139,134 @@ export const scenarios=[
       }
     ]
   }
+,
+  {
+    "title": "At the café",
+    "turns": [
+      {
+        "prompt": "你想喝什么？",
+        "pinyin": "Nǐ xiǎng hē shénme?",
+        "meaning": "What would you like to drink?",
+        "reply": "A cup of coffee, please.",
+        "choices": [
+          "请给我一杯咖啡。",
+          "我想回家。",
+          "我在工作。"
+        ],
+        "choicePinyin": [
+          "Qǐng gěi wǒ yì bēi kāfēi.",
+          "Wǒ xiǎng huí jiā.",
+          "Wǒ zài gōngzuò."
+        ],
+        "correct": 0,
+        "replyPinyin": "Qǐng gěi wǒ yì bēi kāfēi.",
+        "note": "杯 (bēi) counts cups."
+      },
+      {
+        "prompt": "要加牛奶吗？",
+        "pinyin": "Yào jiā niúnǎi ma?",
+        "meaning": "Would you like milk?",
+        "reply": "A little, thank you.",
+        "choices": [
+          "不用了。",
+          "加一点，谢谢。",
+          "我不知道。"
+        ],
+        "choicePinyin": [
+          "Bú yòng le.",
+          "Jiā yìdiǎn, xièxie.",
+          "Wǒ bù zhīdào."
+        ],
+        "correct": 1,
+        "replyPinyin": "Jiā yìdiǎn, xièxie.",
+        "note": "一点 (yìdiǎn) means a little."
+      }
+    ]
+  },
+  {
+    "title": "Talking about work",
+    "turns": [
+      {
+        "prompt": "你做什么工作？",
+        "pinyin": "Nǐ zuò shénme gōngzuò?",
+        "meaning": "What do you do for work?",
+        "reply": "I am a software engineer.",
+        "choices": [
+          "我是学生。",
+          "我在家。",
+          "我是软件工程师。"
+        ],
+        "choicePinyin": [
+          "Wǒ shì xuésheng.",
+          "Wǒ zài jiā.",
+          "Wǒ shì ruǎnjiàn gōngchéngshī."
+        ],
+        "correct": 2,
+        "replyPinyin": "Wǒ shì ruǎnjiàn gōngchéngshī.",
+        "note": "软件 (ruǎnjiàn) means software."
+      },
+      {
+        "prompt": "你今天忙吗？",
+        "pinyin": "Nǐ jīntiān máng ma?",
+        "meaning": "Are you busy today?",
+        "reply": "A little busy.",
+        "choices": [
+          "有点忙。",
+          "很好吃。",
+          "明天见。"
+        ],
+        "choicePinyin": [
+          "Yǒudiǎn máng.",
+          "Hěn hǎochī.",
+          "Míngtiān jiàn."
+        ],
+        "correct": 0,
+        "replyPinyin": "Yǒudiǎn máng.",
+        "note": "有点 (yǒudiǎn) means somewhat."
+      }
+    ]
+  },
+  {
+    "title": "Talking about family",
+    "turns": [
+      {
+        "prompt": "你有孩子吗？",
+        "pinyin": "Nǐ yǒu háizi ma?",
+        "meaning": "Do you have children?",
+        "reply": "I have two children.",
+        "choices": [
+          "我没有时间。",
+          "我有两个孩子。",
+          "我喜欢咖啡。"
+        ],
+        "choicePinyin": [
+          "Wǒ méiyǒu shíjiān.",
+          "Wǒ yǒu liǎng ge háizi.",
+          "Wǒ xǐhuan kāfēi."
+        ],
+        "correct": 1,
+        "replyPinyin": "Wǒ yǒu liǎng ge háizi.",
+        "note": "Use 两 (liǎng) before a measure word."
+      },
+      {
+        "prompt": "孩子们在哪儿？",
+        "pinyin": "Háizimen zài nǎr?",
+        "meaning": "Where are the children?",
+        "reply": "They are at home.",
+        "choices": [
+          "他们很忙。",
+          "他们在学校。",
+          "他们在家。"
+        ],
+        "choicePinyin": [
+          "Tāmen hěn máng.",
+          "Tāmen zài xuéxiào.",
+          "Tāmen zài jiā."
+        ],
+        "correct": 2,
+        "replyPinyin": "Tāmen zài jiā.",
+        "note": "在 (zài) indicates location."
+      }
+    ]
+  }
 ] as const
