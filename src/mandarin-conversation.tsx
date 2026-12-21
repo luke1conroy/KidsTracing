@@ -9,6 +9,8 @@ export function ConversationDrill({onAnswer}:{onAnswer:()=>void}){
  const [finished,setFinished]=useState(false)
  const [error,setError]=useState('')
  const [autoPlay,setAutoPlay]=useState(false)
+ const [speakFirst,setSpeakFirst]=useState(true)
+ const [showChoices,setShowChoices]=useState(false)
  const audio=useRef<AbortController|null>(null)
  const s=scenarios[scenario]
  const q=s.turns[index]
@@ -18,18 +20,18 @@ export function ConversationDrill({onAnswer}:{onAnswer:()=>void}){
   stop();setError('');const c=new AbortController();audio.current=c
   if(!await speakLine(text,'zh',c.signal,slow)&&!c.signal.aborted)setError('No audio for this phrase. Install a local Mandarin voice or generate the neural lesson pack.')
  }
- function reset(i:number){stop();setError('');setScenario(i);setIndex(0);setAnswer(null);setScore(0);setFinished(false);if(autoPlay)void listen(scenarios[i].turns[0].prompt)}
+ function reset(i:number){stop();setError('');setScenario(i);setIndex(0);setAnswer(null);setScore(0);setFinished(false);setShowChoices(false);if(autoPlay)void listen(scenarios[i].turns[0].prompt)}
  return <section className="lab-card lab-conversation">
  <div className="lab-kicker">BEGINNER · GUIDED CHAT</div><h2>Let's talk</h2><p>Practise everyday Mandarin, one conversation at a time.</p>
- <nav aria-label="Conversation scenario">{scenarios.map((item,i)=><button key={item.title} aria-pressed={i===scenario} onClick={()=>reset(i)}>{item.title}</button>)}</nav>
+ <label>Conversation<select value={scenario} onChange={e=>reset(Number(e.target.value))}>{scenarios.map((item,i)=><option key={item.title} value={i}>{item.title}</option>)}</select></label>
  {finished?<><h3>Conversation complete</h3><p>{score} of {s.turns.length} replies correct</p><button className="lab-primary" onClick={()=>reset(scenario)}>Repeat conversation</button></>:<>
- <label className="lab-autoplay"><input type="checkbox" checked={autoPlay} onChange={e=>{setAutoPlay(e.target.checked);if(e.target.checked)void listen(q.prompt);else stop()}}/> Automatically speak each turn</label><small>Turn {index+1} of {s.turns.length}</small><progress value={index+1} max={s.turns.length}/>
+ <label className="lab-autoplay"><input type="checkbox" checked={autoPlay} onChange={e=>{setAutoPlay(e.target.checked);if(e.target.checked)void listen(q.prompt);else stop()}}/> Automatically speak each turn</label><label className="lab-autoplay"><input type="checkbox" checked={speakFirst} onChange={e=>{setSpeakFirst(e.target.checked);setShowChoices(false)}}/> Speak before revealing choices</label><small>Turn {index+1} of {s.turns.length}</small><progress value={index+1} max={s.turns.length}/>
  <div className="lab-bubble"><small>Mandarin partner</small><p className="lab-pinyin" lang="zh-Latn-pinyin">{q.pinyin}</p><p className="lab-hanzi" lang="zh-Hans">{q.prompt}</p><p>{q.meaning}</p><div className="lab-actions"><button onClick={()=>void listen(q.prompt)}>▶ Listen</button><button onClick={()=>void listen(q.prompt,true)}>Slow</button></div></div>
  <p className="lab-kicker">YOUR REPLY</p><p>Say: <strong>{q.reply}</strong></p>
- <div className="lab-replies">{q.choices.map((choice,i)=><button key={choice} disabled={answer!==null} onClick={()=>{setAnswer(i);onAnswer();if(i===q.correct)setScore(n=>n+1);if(autoPlay)void listen(q.choices[q.correct])}}><span className="lab-pinyin" lang="zh-Latn-pinyin">{q.choicePinyin[i]}</span><span lang="zh-Hans">{choice}</span></button>)}</div>
- {answer!==null&&<div className="lab-bubble lab-feedback" role="status"><strong>{answer===q.correct?'Well done!':'Try this reply:'}</strong><p className="lab-pinyin">{q.replyPinyin}</p><p lang="zh-Hans">{q.choices[q.correct]}</p><p>{q.note}</p><button onClick={()=>void listen(q.choices[q.correct])}>▶ Hear reply</button><button className="lab-primary" onClick={()=>{stop();setError('');if(index+1===s.turns.length)setFinished(true);else{setIndex(i=>i+1);setAnswer(null);if(autoPlay)void listen(s.turns[index+1].prompt)}}}>Continue</button></div>}
+ {speakFirst&&!showChoices&&answer===null?<div><p>Say your reply aloud in Mandarin before checking the options.</p><button className="lab-primary" onClick={()=>setShowChoices(true)}>I have spoken · show choices</button></div>:<div className="lab-replies">{q.choices.map((choice,i)=><button key={choice} disabled={answer!==null} onClick={()=>{setAnswer(i);onAnswer();if(i===q.correct)setScore(n=>n+1);if(autoPlay)void listen(q.choices[q.correct])}}><span className="lab-pinyin" lang="zh-Latn-pinyin">{q.choicePinyin[i]}</span><span lang="zh-Hans">{choice}</span></button>)}</div>}
+ {answer!==null&&<div className="lab-bubble lab-feedback" role="status"><strong>{answer===q.correct?'Well done!':'Try this reply:'}</strong><p className="lab-pinyin">{q.replyPinyin}</p><p lang="zh-Hans">{q.choices[q.correct]}</p><p>{q.note}</p><button onClick={()=>void listen(q.choices[q.correct])}>▶ Hear reply</button><button className="lab-primary" onClick={()=>{stop();setError('');if(index+1===s.turns.length)setFinished(true);else{setIndex(i=>i+1);setAnswer(null);setShowChoices(false);if(autoPlay)void listen(s.turns[index+1].prompt)}}}>Continue</button></div>}
  </>}
  {error&&<p role="status">{error}</p>}
- <small>Guided offline role-play. Replies are selected, not automatically assessed from speech.</small>
+ <small>Guided offline role-play. Speak aloud first, then check your answer. Scores reflect selected replies, not pronunciation.</small>
  </section>
 }
