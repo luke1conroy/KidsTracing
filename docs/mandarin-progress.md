@@ -41,3 +41,5 @@ Validate quiz dashboard and expanded audio; continue structured curriculum. Keep
 - Avoid further audio-source changes until the candidate finishes, to avoid cancelling the active build.
 
 - Combined CosyVoice run 50662681603 passed; [latest APK ZIP](https://github.com/luke1conroy/KidsTracing/actions/runs/50662681603/artifacts/17382615685). 156 entries, quizzes, course progress and spaced repetition. Device and pronunciation checks remain outstanding.
+
+- Conversation curriculum (#7): nine guided scenarios, 19 turns; target 50 scenarios. New audio/build and spoken-response validation pending.
