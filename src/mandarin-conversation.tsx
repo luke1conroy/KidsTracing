@@ -1,6 +1,9 @@
 import {useEffect,useRef,useState} from 'react'
 import {scenarios} from './mandarin-scenarios'
 import {speakLine} from './mandarin-voice'
+import {transcriptMatch} from './mandarin-speech-match'
+type Recognition={lang:string;continuous:boolean;interimResults:boolean;onresult:((event:{results:ArrayLike<ArrayLike<{transcript:string}>>})=>void)|null;onerror:((event:{error:string})=>void)|null;onend:(()=>void)|null;start:()=>void;abort:()=>void}
+const speechWindow=window as Window & {SpeechRecognition?:new()=>Recognition;webkitSpeechRecognition?:new()=>Recognition}
 export function ConversationDrill({onAnswer}:{onAnswer:()=>void}){
  const [scenario,setScenario]=useState(0)
  const [index,setIndex]=useState(0)
@@ -11,27 +14,44 @@ export function ConversationDrill({onAnswer}:{onAnswer:()=>void}){
  const [autoPlay,setAutoPlay]=useState(false)
  const [speakFirst,setSpeakFirst]=useState(true)
  const [showChoices,setShowChoices]=useState(false)
+ const [transcript,setTranscript]=useState('')
+ const [recognising,setRecognising]=useState(false)
+ const recognition=useRef<Recognition|null>(null)
+ const timer=useRef<ReturnType<typeof setTimeout>|null>(null)
+ const SpeechRecognition=speechWindow.SpeechRecognition??speechWindow.webkitSpeechRecognition
+ function cancelSpeech(){if(timer.current)clearTimeout(timer.current);const r=recognition.current;recognition.current=null;if(r){r.onresult=null;r.onerror=null;r.onend=null;r.abort()}}
  const audio=useRef<AbortController|null>(null)
  const s=scenarios[scenario]
  const q=s.turns[index]
- useEffect(()=>()=>audio.current?.abort(),[])
+ useEffect(()=>()=>{audio.current?.abort();cancelSpeech()},[])
  function stop(){audio.current?.abort();audio.current=null}
  async function listen(text:string,slow=false){
   stop();setError('');const c=new AbortController();audio.current=c
   if(!await speakLine(text,'zh',c.signal,slow)&&!c.signal.aborted)setError('No audio for this phrase. Install a local Mandarin voice or generate the neural lesson pack.')
  }
- function reset(i:number){stop();setError('');setScenario(i);setIndex(0);setAnswer(null);setScore(0);setFinished(false);setShowChoices(false);if(autoPlay)void listen(scenarios[i].turns[0].prompt)}
+ function reset(i:number){cancelSpeech();setRecognising(false);setTranscript('');stop();setError('');setScenario(i);setIndex(0);setAnswer(null);setScore(0);setFinished(false);setShowChoices(false);if(autoPlay)void listen(scenarios[i].turns[0].prompt)}
+ function recognise(){
+  if(!SpeechRecognition||recognition.current||answer!==null)return
+  stop();setError('');setTranscript('')
+  try{
+   const r=new SpeechRecognition();recognition.current=r;r.lang='zh-CN';r.continuous=false;r.interimResults=false
+   r.onresult=e=>{const words=e.results[0]?.[0]?.transcript??'';setTranscript(words);if(transcriptMatch(q.choices[q.correct],words)){setAnswer(q.correct);setScore(n=>n+1);onAnswer()}else setShowChoices(true)}
+   r.onerror=e=>setError('Speech recognition: '+e.error)
+   r.onend=()=>{if(timer.current)clearTimeout(timer.current);recognition.current=null;setRecognising(false)}
+   setRecognising(true);r.start();timer.current=setTimeout(()=>r.abort(),15000)
+  }catch{cancelSpeech();setRecognising(false);setError('Microphone recognition unavailable. Use the reply choices.')}
+ }
  return <section className="lab-card lab-conversation">
  <div className="lab-kicker">BEGINNER · GUIDED CHAT</div><h2>Let's talk</h2><p>Practise everyday Mandarin, one conversation at a time.</p>
  <label>Conversation<select value={scenario} onChange={e=>reset(Number(e.target.value))}>{scenarios.map((item,i)=><option key={item.title} value={i}>{item.title}</option>)}</select></label>
  {finished?<><h3>Conversation complete</h3><p>{score} of {s.turns.length} replies correct</p><button className="lab-primary" onClick={()=>reset(scenario)}>Repeat conversation</button></>:<>
  <label className="lab-autoplay"><input type="checkbox" checked={autoPlay} onChange={e=>{setAutoPlay(e.target.checked);if(e.target.checked)void listen(q.prompt);else stop()}}/> Automatically speak each turn</label><label className="lab-autoplay"><input type="checkbox" checked={speakFirst} onChange={e=>{setSpeakFirst(e.target.checked);setShowChoices(false)}}/> Speak before revealing choices</label><small>Turn {index+1} of {s.turns.length}</small><progress value={index+1} max={s.turns.length}/>
  <div className="lab-bubble"><small>Mandarin partner</small><p className="lab-pinyin" lang="zh-Latn-pinyin">{q.pinyin}</p><p className="lab-hanzi" lang="zh-Hans">{q.prompt}</p><p>{q.meaning}</p><div className="lab-actions"><button onClick={()=>void listen(q.prompt)}>▶ Listen</button><button onClick={()=>void listen(q.prompt,true)}>Slow</button></div></div>
- <p className="lab-kicker">YOUR REPLY</p><p>Say: <strong>{q.reply}</strong></p>
- {speakFirst&&!showChoices&&answer===null?<div><p>Say your reply aloud in Mandarin before checking the options.</p><button className="lab-primary" onClick={()=>setShowChoices(true)}>I have spoken · show choices</button></div>:<div className="lab-replies">{q.choices.map((choice,i)=><button key={choice} disabled={answer!==null} onClick={()=>{setAnswer(i);onAnswer();if(i===q.correct)setScore(n=>n+1);if(autoPlay)void listen(q.choices[q.correct])}}><span className="lab-pinyin" lang="zh-Latn-pinyin">{q.choicePinyin[i]}</span><span lang="zh-Hans">{choice}</span></button>)}</div>}
- {answer!==null&&<div className="lab-bubble lab-feedback" role="status"><strong>{answer===q.correct?'Well done!':'Try this reply:'}</strong><p className="lab-pinyin">{q.replyPinyin}</p><p lang="zh-Hans">{q.choices[q.correct]}</p><p>{q.note}</p><button onClick={()=>void listen(q.choices[q.correct])}>▶ Hear reply</button><button className="lab-primary" onClick={()=>{stop();setError('');if(index+1===s.turns.length)setFinished(true);else{setIndex(i=>i+1);setAnswer(null);setShowChoices(false);if(autoPlay)void listen(s.turns[index+1].prompt)}}}>Continue</button></div>}
+ <p className="lab-kicker">YOUR REPLY</p><p>Say: <strong>{q.reply}</strong></p>{answer===null&&SpeechRecognition&&<><small>Optional microphone recognition may send audio to your device or browser speech service.</small><button onClick={()=>recognising?recognition.current?.abort():recognise()}>{recognising?"Stop listening":"Speak your reply"}</button></>}{transcript&&<p role="status">Recognised: {transcript}. {transcriptMatch(q.choices[q.correct],transcript)?"Matches the example reply.":"Different from the example; other valid replies may exist."}</p>}
+ {speakFirst&&!showChoices&&answer===null?<div><p>Say your reply aloud in Mandarin before checking the options.</p><button className="lab-primary" onClick={()=>setShowChoices(true)}>I have spoken · show choices</button></div>:<div className="lab-replies">{q.choices.map((choice,i)=><button key={choice} disabled={answer!==null||recognising} onClick={()=>{setAnswer(i);onAnswer();if(i===q.correct)setScore(n=>n+1);if(autoPlay)void listen(q.choices[q.correct])}}><span className="lab-pinyin" lang="zh-Latn-pinyin">{q.choicePinyin[i]}</span><span lang="zh-Hans">{choice}</span></button>)}</div>}
+ {answer!==null&&<div className="lab-bubble lab-feedback" role="status"><strong>{answer===q.correct?'Well done!':'Try this reply:'}</strong><p className="lab-pinyin">{q.replyPinyin}</p><p lang="zh-Hans">{q.choices[q.correct]}</p><p>{q.note}</p><button onClick={()=>void listen(q.choices[q.correct])}>▶ Hear reply</button><button className="lab-primary" onClick={()=>{cancelSpeech();setRecognising(false);setTranscript("");stop();setError('');if(index+1===s.turns.length)setFinished(true);else{setIndex(i=>i+1);setAnswer(null);setShowChoices(false);if(autoPlay)void listen(s.turns[index+1].prompt)}}}>Continue</button></div>}
  </>}
  {error&&<p role="status">{error}</p>}
- <small>Guided offline role-play. Speak aloud first, then check your answer. Scores reflect selected replies, not pronunciation.</small>
+ <small>Guided offline role-play. Speak aloud first, then check your answer. Scores reflect selected or exactly matched recognised replies, not pronunciation.</small>
  </section>
 }
