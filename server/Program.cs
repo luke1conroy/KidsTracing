@@ -88,6 +88,15 @@ var voiceQuotaFile = Path.Combine(quotaDirectory, "voice-quota.json");
 if (remoteVoice && (accessToken is null || accessToken.Length < 32))
     throw new InvalidOperationException("Android voice requires a random access token of at least 32 characters.");
 var voiceGuard = app.Services.GetRequiredService<VoiceCallGuard>();
+// Authenticated configuration check: no microphone, provider call or quota reservation.
+app.MapPost("/api/voice/check", (HttpContext context) => {
+    context.Response.Headers.CacheControl = "no-store";
+    if (string.IsNullOrWhiteSpace(accessToken) || !CryptographicOperations.FixedTimeEquals(Encoding.UTF8.GetBytes(context.Request.Headers.Authorization.ToString()), Encoding.UTF8.GetBytes("Bearer " + accessToken)))
+        return Results.Unauthorized();
+    if (string.IsNullOrWhiteSpace(apiKey) || string.IsNullOrWhiteSpace(voiceModel) || voiceLimit == 0)
+        return Results.Problem("Live voice is disabled or not configured.", statusCode:503);
+    return Results.Ok(new { configured = true, providerChecked = false });
+});
 app.MapPost("/api/voice/end", async (VoiceEnd input, HttpContext context) => {
     if (string.IsNullOrWhiteSpace(accessToken) || !CryptographicOperations.FixedTimeEquals(Encoding.UTF8.GetBytes(context.Request.Headers.Authorization.ToString()), Encoding.UTF8.GetBytes("Bearer " + accessToken)))
         return Results.Unauthorized();
