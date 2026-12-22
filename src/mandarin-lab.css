@@ -124,3 +124,14 @@
 .mandarin-lab .lab-world-node button{padding:10px 12px;font-size:.85rem}
 .lab-world-finish{text-align:center;background:#fff4d8;border-radius:16px;padding:16px;margin:16px 0}.lab-world-finish strong{font-size:2.4rem}
 @media(max-width:350px){.lab-world-node{grid-template-columns:38px minmax(0,1fr) auto;gap:7px}.lab-world-icon{width:36px;height:40px;font-size:1.3rem}.lab-world-node:not(:last-child)::after{left:26px}.mandarin-lab .lab-world-node button{padding:7px}}
+
+.lab-rank-title{display:inline-block;font-size:.92rem;color:#ffe1a3}
+.mandarin-lab .lab-weekly-quests{background:#fffaf0;border-color:#ecd8a9}
+.lab-weekly-quest{display:grid;grid-template-columns:42px minmax(0,1fr) auto;align-items:center;gap:10px;padding:12px 0;border-top:1px solid #e8ddc4}
+.lab-weekly-quest:first-of-type{margin-top:16px}
+.lab-weekly-icon{width:40px;height:40px;display:grid;place-items:center;background:#f8e9be;border-radius:12px;font-size:1.35rem}
+.lab-weekly-quest.complete .lab-weekly-icon{background:#14765f;color:#fff}
+.lab-weekly-quest strong,.lab-weekly-quest small{display:block;overflow-wrap:anywhere}
+.lab-weekly-quest small{font-size:.77rem;color:#536c65}
+.lab-weekly-count{font-size:.82rem;color:#67521c}
+.mandarin-lab .lab-weekly-quest progress{display:block;height:8px;margin-top:6px;accent-color:#14765f}
