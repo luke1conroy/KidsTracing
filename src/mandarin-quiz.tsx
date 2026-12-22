@@ -38,7 +38,7 @@ export function MixedQuiz({profile,onAnswer,onComplete,initialWorld,onMap}:{prof
  const [results,setResults]=useState(()=>readResults(resultKey))
  const [challenge,setChallenge]=useState<World|null>(()=>worldProgress(results).find(w=>w.unlocked&&w.world.id===initialWorld)?.world??null)
  const [level,setLevel]=useState(()=>challenge?1:results.filter(x=>x.correct/x.total>=.8).length>=4?3:results.filter(x=>x.correct/x.total>=.8).length>=2?2:1)
- const [topic,setTopic]=useState(challenge?.theme??'Mixed')
+ const [topic,setTopic]=useState<string>(challenge?.theme??'Mixed')
  const curriculum=['Greetings','Numbers','Family','At home','Food and drink','Daily conversation','Shopping']
  const mastered=new Set(results.filter(r=>r.total>=4&&r.correct/r.total>=.8&&r.topic).map(r=>r.topic))
  const [study,setStudy]=useState(false)
