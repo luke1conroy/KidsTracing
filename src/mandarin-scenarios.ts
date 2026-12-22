@@ -269,4 +269,192 @@ export const scenarios=[
       }
     ]
   }
+,
+
+  {
+    "title": "Shopping for groceries",
+    "turns": [
+      {
+        "prompt": "你想买什么？",
+        "pinyin": "Nǐ xiǎng mǎi shénme?",
+        "meaning": "What would you like to buy?",
+        "reply": "I would like to buy some apples.",
+        "choices": [
+          "我想睡觉。",
+          "我想买一些苹果。",
+          "我不认识他。"
+        ],
+        "choicePinyin": [
+          "Wǒ xiǎng shuìjiào.",
+          "Wǒ xiǎng mǎi yìxiē píngguǒ.",
+          "Wǒ bú rènshi tā."
+        ],
+        "correct": 1,
+        "replyPinyin": "Wǒ xiǎng mǎi yìxiē píngguǒ.",
+        "note": "一些 (yìxiē) means some."
+      },
+      {
+        "prompt": "你要几个？",
+        "pinyin": "Nǐ yào jǐ ge?",
+        "meaning": "How many would you like?",
+        "reply": "Three, please.",
+        "choices": [
+          "星期三。",
+          "三点钟。",
+          "我要三个。"
+        ],
+        "choicePinyin": [
+          "Xīngqīsān.",
+          "Sān diǎn zhōng.",
+          "Wǒ yào sān ge."
+        ],
+        "correct": 2,
+        "replyPinyin": "Wǒ yào sān ge.",
+        "note": "个 (ge) is a common measure word for apples."
+      },
+      {
+        "prompt": "还需要什么？",
+        "pinyin": "Hái xūyào shénme?",
+        "meaning": "What else do you need?",
+        "reply": "Nothing else, thank you.",
+        "choices": [
+          "别的不用了，谢谢。",
+          "我在学校。",
+          "请问厕所在哪儿？"
+        ],
+        "choicePinyin": [
+          "Bié de bú yòng le, xièxie.",
+          "Wǒ zài xuéxiào.",
+          "Qǐngwèn cèsuǒ zài nǎr?"
+        ],
+        "correct": 0,
+        "replyPinyin": "Bié de bú yòng le, xièxie.",
+        "note": "别的 (bié de) refers to other things."
+      }
+    ]
+  },
+  {
+    "title": "Picking up the children",
+    "turns": [
+      {
+        "prompt": "你来接孩子吗？",
+        "pinyin": "Nǐ lái jiē háizi ma?",
+        "meaning": "Are you here to pick up the children?",
+        "reply": "Yes, I am here to pick them up.",
+        "choices": [
+          "我想买衣服。",
+          "对，我来接他们。",
+          "我不喝茶。"
+        ],
+        "choicePinyin": [
+          "Wǒ xiǎng mǎi yīfu.",
+          "Duì, wǒ lái jiē tāmen.",
+          "Wǒ bù hē chá."
+        ],
+        "correct": 1,
+        "replyPinyin": "Duì, wǒ lái jiē tāmen.",
+        "note": "接 (jiē) can mean to pick someone up."
+      },
+      {
+        "prompt": "孩子今天玩得很开心。",
+        "pinyin": "Háizi jīntiān wán de hěn kāixīn.",
+        "meaning": "Your child had a lot of fun today.",
+        "reply": "That's great!",
+        "choices": [
+          "我不知道。",
+          "我明天上班。",
+          "太好了！"
+        ],
+        "choicePinyin": [
+          "Wǒ bù zhīdào.",
+          "Wǒ míngtiān shàngbān.",
+          "Tài hǎo le!"
+        ],
+        "correct": 2,
+        "replyPinyin": "Tài hǎo le!",
+        "note": "太好了 (tài hǎo le) is a natural expression of delight."
+      },
+      {
+        "prompt": "明天还来吗？",
+        "pinyin": "Míngtiān hái lái ma?",
+        "meaning": "Will you come again tomorrow?",
+        "reply": "Yes, see you tomorrow.",
+        "choices": [
+          "来，明天见。",
+          "我要喝咖啡。",
+          "我没有苹果。"
+        ],
+        "choicePinyin": [
+          "Lái, míngtiān jiàn.",
+          "Wǒ yào hē kāfēi.",
+          "Wǒ méiyǒu píngguǒ."
+        ],
+        "correct": 0,
+        "replyPinyin": "Lái, míngtiān jiàn.",
+        "note": "Repeat 来 (lái) to answer yes, then use 明天见 to say see you tomorrow."
+      }
+    ]
+  },
+  {
+    "title": "Asking for help in Chinese",
+    "turns": [
+      {
+        "prompt": "你会说中文吗？",
+        "pinyin": "Nǐ huì shuō Zhōngwén ma?",
+        "meaning": "Can you speak Chinese?",
+        "reply": "I can speak a little.",
+        "choices": [
+          "我很高兴。",
+          "我会说一点儿。",
+          "我在做饭。"
+        ],
+        "choicePinyin": [
+          "Wǒ hěn gāoxìng.",
+          "Wǒ huì shuō yìdiǎnr.",
+          "Wǒ zài zuòfàn."
+        ],
+        "correct": 1,
+        "replyPinyin": "Wǒ huì shuō yìdiǎnr.",
+        "note": "会 (huì) expresses a learned ability."
+      },
+      {
+        "prompt": "你听得懂吗？",
+        "pinyin": "Nǐ tīng de dǒng ma?",
+        "meaning": "Can you understand what you hear?",
+        "reply": "Please speak a little more slowly.",
+        "choices": [
+          "我想喝水。",
+          "我现在回家。",
+          "请说慢一点儿。"
+        ],
+        "choicePinyin": [
+          "Wǒ xiǎng hē shuǐ.",
+          "Wǒ xiànzài huí jiā.",
+          "Qǐng shuō màn yìdiǎnr."
+        ],
+        "correct": 2,
+        "replyPinyin": "Qǐng shuō màn yìdiǎnr.",
+        "note": "慢一点儿 (màn yìdiǎnr) means a little slower."
+      },
+      {
+        "prompt": "这样可以吗？",
+        "pinyin": "Zhèyàng kěyǐ ma?",
+        "meaning": "Is this okay?",
+        "reply": "Yes, I understand now. Thank you.",
+        "choices": [
+          "可以，我现在听懂了，谢谢。",
+          "我不喜欢苹果。",
+          "我是学生。"
+        ],
+        "choicePinyin": [
+          "Kěyǐ, wǒ xiànzài tīng dǒng le, xièxie.",
+          "Wǒ bù xǐhuan píngguǒ.",
+          "Wǒ shì xuésheng."
+        ],
+        "correct": 0,
+        "replyPinyin": "Kěyǐ, wǒ xiànzài tīng dǒng le, xièxie.",
+        "note": "听懂 (tīng dǒng) means to understand by listening."
+      }
+    ]
+  }
 ] as const
