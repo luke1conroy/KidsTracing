@@ -1,10 +1,17 @@
-## Latest verified CosyVoice preview APK
+## Latest verified Android previews
+
+- **[CosyVoice Android APK ZIP — 22 December](https://github.com/luke1conroy/KidsTracing/actions/runs/51014281163/artifacts/17531577095)** — includes adaptive conversation progress and replacement offline voices; device and pronunciation acceptance pending.
+- **[Kokoro Android APK ZIP — 22 December](https://github.com/luke1conroy/KidsTracing/actions/runs/51015097870/artifacts/17528821423)** — includes the newer live tutor topic and connection interface. The live backend is not deployed.
+
+Sign in to GitHub, extract `app-debug.apk` and install. If an update is rejected due to signing, do not uninstall without considering local progress. Both links are temporary GitHub artifacts. Later builds may include additional changes.
+
+## Earlier verified previews
 
 [Download Android APK ZIP](https://github.com/luke1conroy/KidsTracing/actions/runs/50662681603/artifacts/17382615685) — combined 156-entry curriculum, quiz progress and spaced repetition; build passed. Expires January 3, 2027. Device and pronunciation review pending.
 
 [Download Android APK ZIP](https://github.com/luke1conroy/KidsTracing/actions/runs/50657515049/artifacts/17379617922) — build passed, expires January 3, 2027. Contains 124 adult vocabulary entries; later changes are not included. Pronunciation and device acceptance pending.
 
-[**Download the latest verified Android APK (ZIP)**](https://github.com/luke1conroy/KidsTracing/actions/runs/50645432064/artifacts/17374390447) · expires 3 January 2027. Extract `app-debug.apk`.
+[**Download the earlier verified Android APK (ZIP)**](https://github.com/luke1conroy/KidsTracing/actions/runs/50645432064/artifacts/17374390447) · expires 3 January 2027. Extract `app-debug.apk`.
 
 # KidsTracing
 
@@ -66,7 +73,7 @@ The stroke guides are adapted from Make Me a Hanzi and bundled with the app. See
 
 Open Mandarin Lab from the KidsTracing header. The adult mode offers vocabulary recall with local spaced review, written tone recognition and sentence construction. It reuses existing bundled audio when available and requires no account or API key. Vocabulary review progress is separate from children's tracing progress. Cumulative vocabulary, tone, sentence and listening scores are stored locally. The Progress tab recommends a skill after checking practice coverage and accuracy. Listening exercises use existing bundled recordings and do not require a microphone. Tone recognition is not microphone-based pronunciation assessment. The existing APK above does not include this development preview.
 
-Choose or add a local adult learner when entering Mandarin Lab. Learner 1 retains the previous default review and skill data. Other learners have independent local storage keys; these profiles are not authenticated accounts and do not change children's tracing progress. Conversation offers scripted role-play at home, ordering food and getting around, with optional translations and reply explanations. Conversation scores are session-only. This is not a generative AI tutor or speech assessment.
+Choose or add a local adult learner when entering Mandarin Lab. Learner 1 retains the previous default review and skill data. Other learners have independent local storage keys; these profiles are not authenticated accounts and do not change children's tracing progress. Conversation offers scripted role-play at home, ordering food and getting around, with optional translations and reply explanations. Completed guided conversation scores are now stored per learner, and weak dialogues are prioritised for review. This is not a generative AI tutor or speech assessment.
 
 ### Daily plan
 
