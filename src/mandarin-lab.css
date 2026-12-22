@@ -74,3 +74,39 @@
 .mandarin-lab audio{width:100%;max-width:100%}
 .mandarin-lab input:not([type=checkbox]),.mandarin-lab textarea{width:100%;font-size:16px}
 @media(max-width:350px){.mandarin-lab{padding-left:10px;padding-right:10px}.mandarin-lab .lab-card{padding:16px 12px}.mandarin-lab .lab-topbar{gap:5px}}
+
+/* Mandarin Lab game layer, scoped to adult learning. */
+.mandarin-lab.lab-mobile{--lab-accent:#14765f;--lab-ink:#193831;background:#f1f7f3}
+.mandarin-lab .lab-game-home{display:grid;gap:14px}
+.mandarin-lab .lab-game-hero{position:relative;background:linear-gradient(145deg,#123b36,#146c58);color:#fff;border-radius:26px;padding:22px;box-shadow:0 10px 24px #123b3625;overflow:hidden}
+.lab-game-eyebrow{font-size:.72rem;font-weight:800;letter-spacing:.12em;color:#c9e6d9}
+.lab-game-level{display:flex;align-items:center;justify-content:space-between;gap:12px;margin:12px 0}
+.lab-game-level h2{font-size:2rem;margin:0;line-height:1.2}.lab-game-level p{font-size:.85rem;margin:5px 0;color:#e3f1e9}
+.lab-game-seal{flex:0 0 64px;height:64px;border:2px solid #f0c77b;border-radius:18px;display:grid;place-items:center;font-size:2.4rem;color:#ffe1a3;transform:rotate(5deg);background:#ffffff12}
+.mandarin-lab .lab-game-hero progress{accent-color:#f5d17c;display:block;height:12px}
+.lab-game-metrics{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin-top:18px}
+.lab-game-metrics>div{background:#ffffff14;border:1px solid #ffffff20;border-radius:15px;display:grid;justify-items:center;padding:10px 2px;gap:2px}
+.lab-game-metrics strong{font-size:1.25rem}.lab-game-metrics small{font-size:.72rem;color:#d9ece3}
+.lab-week-grid{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:5px;text-align:center}
+.lab-week-grid>div{display:grid;justify-items:center;gap:6px}.lab-week-grid small{font-size:.7rem;color:var(--lab-muted)}
+.lab-week-grid span{width:34px;max-width:100%;aspect-ratio:1;border-radius:50%;background:#edf1ef;color:#536c65;display:grid;place-items:center;font-weight:800}
+.lab-week-grid span.active{background:#14765f;color:#fff}
+.mandarin-lab .lab-quest{background:#fffaf0;border-color:#ecd8a9}.mandarin-lab .lab-quest .lab-primary{display:block;width:100%;margin-top:16px}
+.lab-path-node{display:grid;grid-template-columns:45px minmax(0,1fr) auto;gap:10px;align-items:center;border:1px solid #dce8e2;border-radius:17px;margin:12px 0;padding:12px 8px}
+.lab-path-node.next{border:2px solid #14765f;background:#eef8f1}.lab-path-node.done{background:#f4f8f6}
+.lab-path-icon{width:42px;height:42px;border-radius:14px;background:#dceee5;color:#146c58;display:grid;place-items:center;font-size:1.3rem;font-weight:800}
+.lab-path-node.done .lab-path-icon{background:#14765f;color:#fff}
+.lab-path-node strong,.lab-path-node small{display:block;overflow-wrap:anywhere}.lab-path-node small{font-size:.75rem;color:var(--lab-muted)}
+.mandarin-lab .lab-path-node button{padding:8px 10px;font-size:.85rem}.mandarin-lab .lab-path-node progress{height:8px;display:block;margin-top:5px}
+.lab-achievement-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+.lab-achievement-grid>div{display:grid;gap:4px;justify-items:center;text-align:center;padding:14px 6px;border:1px solid #dce8e2;border-radius:16px;overflow-wrap:anywhere}
+.lab-achievement-grid>div.earned{background:#fff7e2;border-color:#e7ce91}.lab-achievement-grid>div.locked{background:#f4f6f5;color:#536c65}
+.lab-achievement-grid span{font-size:1.9rem}.lab-achievement-grid small{font-size:.75rem}.lab-achievement-grid strong{font-size:.9rem}
+.lab-game-strip,.lab-quiz-score{display:flex;justify-content:space-between;align-items:center;gap:6px;background:#e2f1e9;border-radius:14px;padding:10px;margin-bottom:14px;font-size:.82rem;font-weight:750}
+.mandarin-lab .lab-menu-items button.lab-quiz-correct{background:#e2f3e8;border:2px solid #16845c;color:#164b36;opacity:1}
+.mandarin-lab .lab-menu-items button.lab-quiz-wrong{background:#fff0eb;border:2px solid #b75b42;color:#843c2b;opacity:1}
+.lab-quiz-result{padding:16px;margin-top:16px;border-radius:18px;background:#e5f5eb}.lab-quiz-result.retry{background:#fff4e7}
+.lab-quiz-result h3{margin-top:0}.mandarin-lab .lab-quiz-result button:last-child{width:100%;background:#14765f;color:white;margin-top:12px}
+.lab-quiz-finish{text-align:center;background:#fff8e6;border-radius:20px;padding:22px 10px}.lab-quiz-finish>span{font-size:3rem}
+@media(max-width:350px){.lab-path-node{grid-template-columns:34px minmax(0,1fr) auto;gap:6px}.lab-path-icon{width:32px;height:36px}.lab-game-hero{padding:16px}}
+@media(prefers-reduced-motion:no-preference){.mandarin-lab .lab-menu-items button,.mandarin-lab .lab-path-node button{transition:transform .12s,background .12s}.mandarin-lab button:active:not(:disabled){transform:scale(.98)}.lab-quiz-finish{animation:lab-game-enter .25s ease-out}@keyframes lab-game-enter{from{transform:translateY(6px);opacity:.5}to{transform:translateY(0);opacity:1}}}
