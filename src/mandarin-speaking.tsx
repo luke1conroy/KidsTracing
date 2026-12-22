@@ -1,10 +1,21 @@
 import {useEffect,useRef,useState} from 'react'
 import {transcriptMatch} from './mandarin-speech-match'
 import {sentences} from './mandarin-drills'
+import {speakLine} from './mandarin-voice'
 type Recognition={lang:string;continuous:boolean;interimResults:boolean;onresult:((event:{results:ArrayLike<ArrayLike<{transcript:string}>>})=>void)|null;onerror:((event:{error:string})=>void)|null;onend:(()=>void)|null;start:()=>void;abort:()=>void}
 const speechWindow=window as Window & {SpeechRecognition?:new()=>Recognition;webkitSpeechRecognition?:new()=>Recognition}
 export function SpeakingDrill(){
  const [index,setIndex]=useState(0)
+ const reference=useRef<AbortController|null>(null)
+ const [playing,setPlaying]=useState(false)
+ function stopReference(){reference.current?.abort();reference.current=null;setPlaying(false)}
+ async function listenReference(slow=false){
+  if(status!=='idle'||recognising)return
+  stopReference();setError('');const c=new AbortController();reference.current=c;setPlaying(true)
+  try{const ok=await speakLine(q.tokens.join(''),'zh',c.signal,slow);if(!ok&&!c.signal.aborted)setError('Reference pronunciation is unavailable on this device.')}
+  finally{if(reference.current===c){reference.current=null;setPlaying(false)}}
+ }
+ useEffect(()=>()=>{reference.current?.abort();reference.current=null},[])
  const [status,setStatus]=useState<'idle'|'starting'|'recording'>('idle')
  const [url,setUrl]=useState('')
  const [error,setError]=useState('')
@@ -21,7 +32,7 @@ export function SpeakingDrill(){
  useEffect(()=>()=>{if(speechTimer.current)clearTimeout(speechTimer.current);const r=recognition.current;recognition.current=null;if(r){r.onresult=null;r.onerror=null;r.onend=null;r.abort()}},[])
  function recognise(){
   if(!SpeechRecognition||recognition.current||status!=='idle')return
-  setError('');setTranscript('')
+  stopReference();setError('');setTranscript('')
   try{
    const r=new SpeechRecognition();recognition.current=r
    r.lang='zh-CN';r.continuous=false;r.interimResults=false
@@ -37,7 +48,7 @@ export function SpeakingDrill(){
  useEffect(()=>{alive.current=true;return()=>{alive.current=false;if(timer.current)clearTimeout(timer.current);stop();stream.current?.getTracks().forEach(t=>t.stop());if(clip.current)URL.revokeObjectURL(clip.current)}},[])
  async function start(){
   if(status!=='idle')return
-  setError('');setStatus('starting');clearClip()
+  stopReference();setError('');setStatus('starting');clearClip()
   try{
    if(!navigator.mediaDevices?.getUserMedia||typeof MediaRecorder==='undefined')throw new Error('Recording is not supported on this device.')
    const media=await navigator.mediaDevices.getUserMedia({audio:true})
@@ -56,7 +67,8 @@ export function SpeakingDrill(){
    r.start();setStatus('recording');timer.current=setTimeout(stop,15000)
   }catch(e){stream.current?.getTracks().forEach(t=>t.stop());stream.current=null;if(alive.current){setError(e instanceof Error?e.message:'Microphone unavailable.');setStatus('idle')}}
  }
- return <section className="lab-card"><h2>Speaking practice</h2><p>{q.english}</p><p className="lab-pinyin" lang="zh-Latn-pinyin">{q.pinyin}</p><p className="lab-hanzi" lang="zh-Hans">{q.tokens.join('')}</p><p>Read the sentence aloud, then listen to your own recording. Recordings stay in memory and are not uploaded or scored.</p>
+ return <section className="lab-card"><h2>Speaking practice</h2><p>{q.english}</p><p className="lab-pinyin" lang="zh-Latn-pinyin">{q.pinyin}</p><p className="lab-hanzi" lang="zh-Hans">{q.tokens.join('')}</p><p>Listen to the example, repeat it aloud, then compare your own recording. Recordings stay in memory and are not uploaded or scored.</p>
+ <div className="lab-actions"><button disabled={status!=='idle'||recognising} onClick={()=>void listenReference()}>Listen to example</button><button disabled={status!=='idle'||recognising} onClick={()=>void listenReference(true)}>Slow example</button>{playing&&<button onClick={stopReference}>Stop example</button>}</div>
  <button disabled={status==='starting'||recognising} onClick={()=>status==='recording'?stop():void start()}>{status==='recording'?'Stop recording':status==='starting'?'Waiting for microphone…':'Record (up to 15 seconds)'}</button>
  {url&&<audio controls src={url}/>}
  <p>Optional speech recognition may send microphone audio to your browser or device speech service. It is not guaranteed to work offline.</p>
@@ -64,6 +76,6 @@ export function SpeakingDrill(){
  <label>Optional transcript comparison (type what you said or paste a transcript)<input value={transcript} onChange={e=>setTranscript(e.target.value)}/></label>
  {transcript.trim()&&<p role="status">{transcriptMatch(q.tokens.join(''),transcript)?'Text matches the target.':'Text differs from the target.'} This checks written words only, not pronunciation or tones.</p>}
  {error&&<p role="status">{error}</p>}
- <button disabled={status!=='idle'||recognising} onClick={()=>{clearClip();setTranscript('');setError('');setIndex(i=>(i+1)%sentences.length)}}>Next sentence</button>
+ <button disabled={status!=='idle'||recognising} onClick={()=>{stopReference();clearClip();setTranscript('');setError('');setIndex(i=>(i+1)%sentences.length)}}>Next sentence</button>
  </section>
 }
