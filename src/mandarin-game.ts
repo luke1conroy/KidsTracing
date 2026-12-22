@@ -30,3 +30,31 @@ export function achievements(game:GameState,today:string){
  const days=Object.values(game.days)
  return [{title:'First steps',icon:'🌱',description:'Earn your first XP',unlocked:game.xp>0},{title:'Century',icon:'⚡',description:'Earn 100 XP',unlocked:game.xp>=100},{title:'Quiz explorer',icon:'🎯',description:'Finish a quiz',unlocked:days.some(d=>d.quizzes>0)},{title:'Consistent learner',icon:'🔥',description:'Practise three days in a row',unlocked:Object.keys(game.days).some(d=>gameStreak(game,d)>=3)},{title:'Mandarin explorer',icon:'🏮',description:'Earn 500 XP',unlocked:game.xp>=500}]
 }
+
+export function rankTitle(xp:number):string{
+ const level=gameLevel(xp).level
+ return level>=20?'Mandarin champion':level>=10?'Mandarin adventurer':level>=5?'Confident explorer':level>=2?'Language explorer':'New learner'
+}
+export function weekSummary(game:GameState,today:string){
+ if(!validDate(today))return {start:'',end:'',xp:0,correct:0,quizzes:0,activeDays:0}
+ const start=new Date(today+'T12:00:00Z')
+ start.setUTCDate(start.getUTCDate()-((start.getUTCDay()+6)%7))
+ const days=Array.from({length:7},(_,i)=>{const d=new Date(start);d.setUTCDate(d.getUTCDate()+i);return d.toISOString().slice(0,10)})
+ const result={start:days[0],end:days[6],xp:0,correct:0,quizzes:0,activeDays:0}
+ for(const date of days){
+  if(date>today)continue
+  const d=game.days[date]
+  if(!d)continue
+  result.xp+=d.xp;result.correct+=d.correct;result.quizzes+=d.quizzes;result.activeDays+=Number(d.xp>0)
+ }
+ return result
+}
+export function weeklyQuests(game:GameState,today:string){
+ const w=weekSummary(game,today)
+ return [
+ {id:'xp',title:'Power up',icon:'⚡',description:'Earn 300 XP this week',value:w.xp,target:300},
+ {id:'correct',title:'Accuracy explorer',icon:'🎯',description:'Get 25 answers correct',value:w.correct,target:25},
+ {id:'quiz',title:'Quiz champion',icon:'🏆',description:'Finish 3 quizzes',value:w.quizzes,target:3},
+ {id:'days',title:'Find your rhythm',icon:'📅',description:'Practise on 3 different days',value:w.activeDays,target:3}
+ ]
+}
