@@ -135,3 +135,20 @@
 .lab-weekly-quest small{font-size:.77rem;color:#536c65}
 .lab-weekly-count{font-size:.82rem;color:#67521c}
 .mandarin-lab .lab-weekly-quest progress{display:block;height:8px;margin-top:6px;accent-color:#14765f}
+
+/* Reward celebrations: non-blocking, dismissible, and reduced-motion aware. */
+.mandarin-lab .lab-xp-toast{position:fixed;z-index:24;top:calc(12px + env(safe-area-inset-top));left:50%;transform:translateX(-50%);padding:10px 24px;border-radius:30px;background:#ffe4a3;color:#4f370b;font-weight:850;box-shadow:0 6px 24px #172f3425;pointer-events:none}
+.mandarin-lab .lab-level-banner{position:sticky;z-index:19;top:4px;display:grid;grid-template-columns:42px minmax(0,1fr) 44px;gap:8px;align-items:center;padding:12px;background:#fff2cb;border:1px solid #d5ab45;border-radius:18px;margin:0 0 12px;box-shadow:0 5px 16px #17352f18}
+.lab-level-banner>span{font-size:1.75rem;text-align:center}.lab-level-banner strong,.lab-level-banner small{display:block}.lab-level-banner small{font-size:.76rem;color:#594719}
+.mandarin-lab .lab-level-banner button{border:0;background:transparent;font-size:1.5rem;padding:6px;min-height:44px}
+.lab-reward-settings{padding:14px;border:1px solid #dce8e2;border-radius:16px;background:#f4f8f6;margin:12px 0}
+.lab-reward-settings summary{font-weight:750;cursor:pointer}
+.lab-reward-settings label{display:flex;align-items:center;gap:12px;min-height:44px;font-size:.95rem}
+.lab-reward-settings input{width:20px;height:20px;flex-shrink:0;accent-color:#14765f}
+.lab-reward-settings p{font-size:.78rem;color:#536c65}
+@media(prefers-reduced-motion:no-preference){
+ .lab-xp-toast{animation:lab-xp-rise 1.3s ease-out both}
+ .lab-level-banner{animation:lab-level-reveal .28s ease-out}
+ @keyframes lab-xp-rise{0%{opacity:0;transform:translate(-50%,8px) scale(.9)}15%,70%{opacity:1;transform:translate(-50%,0) scale(1)}100%{opacity:0;transform:translate(-50%,-12px)}}
+ @keyframes lab-level-reveal{from{opacity:0;transform:translateY(-8px)}to{opacity:1;transform:translateY(0)}}
+}
