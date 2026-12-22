@@ -40,7 +40,6 @@ jobs:
         with:
           distribution: temurin
           java-version: '21'
-          cache: gradle
       - name: Verify preinstalled Android SDK
         run: |
           test -d "$ANDROID_HOME/platforms"
@@ -88,6 +87,13 @@ jobs:
               p.write_text(s)
           PY
       - run: npx cap sync android
+      - name: Cache generated Android Gradle dependencies
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.gradle/caches
+            ~/.gradle/wrapper
+          key: ${{ runner.os }}-mandarin-gradle-v1-${{ hashFiles('android/**/*.gradle*', 'android/gradle/wrapper/gradle-wrapper.properties', 'package-lock.json') }}
       - name: Assemble Android APK with bounded rate-limit retry
         working-directory: android
         run: |
