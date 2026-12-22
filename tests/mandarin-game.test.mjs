@@ -1,6 +1,6 @@
 import {test} from 'node:test'
 import assert from 'node:assert/strict'
-import {emptyGame,earn,readGame,gameLevel,gameStreak,achievements} from '../src/mandarin-game.ts'
+import {emptyGame,earn,readGame,gameLevel,gameStreak,achievements,weekSummary,weeklyQuests,rankTitle} from '../src/mandarin-game.ts'
 test('XP rewards practice, correct answers and completed quizzes independently',()=>{
  let game=emptyGame()
  game=earn(game,'2026-12-22','attempt')
@@ -25,4 +25,18 @@ test('malformed dates and storage are handled without awarding points',()=>{
  assert.deepEqual(readGame('bad json'),game)
  assert.deepEqual(readGame('{"xp":-2,"days":{}}'),game)
  assert.equal(gameStreak(game,'bad date'),0)
+})
+
+test('weekly quests reset on Mondays and handle a year boundary',()=>{
+ let game=emptyGame()
+ for(const date of ['2026-12-27','2026-12-28','2026-12-31','2027-01-03','2027-01-04'])game=earn(game,date,'correct')
+ game=earn(game,'2027-01-03','quiz')
+ assert.deepEqual(weekSummary(game,'2027-01-03'),{start:'2026-12-28',end:'2027-01-03',xp:50,correct:3,quizzes:1,activeDays:3})
+ assert.equal(weekSummary(game,'2027-01-04').xp,10)
+ assert.equal(weeklyQuests(game,'2027-01-03').find(q=>q.id==='days').value,3)
+ assert.equal(weeklyQuests(game,'2027-01-04').find(q=>q.id==='days').value,1)
+ assert.equal(game.xp,70)
+ assert.equal(rankTitle(0),'New learner')
+ assert.equal(rankTitle(400),'Confident explorer')
+ assert.equal(rankTitle(1900),'Mandarin champion')
 })
