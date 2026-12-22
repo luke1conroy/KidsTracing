@@ -1,6 +1,6 @@
 import {test} from 'node:test'
 import assert from 'node:assert/strict'
-import {emptyGame,earn,readGame,gameLevel,gameStreak,achievements,weekSummary,weeklyQuests,rankTitle} from '../src/mandarin-game.ts'
+import {emptyGame,earn,readGame,gameLevel,gameStreak,achievements,weekSummary,weeklyQuests,rankTitle,earnSpeaking,speakingCount} from '../src/mandarin-game.ts'
 test('XP rewards practice, correct answers and completed quizzes independently',()=>{
  let game=emptyGame()
  game=earn(game,'2026-12-22','attempt')
@@ -39,4 +39,25 @@ test('weekly quests reset on Mondays and handle a year boundary',()=>{
  assert.equal(rankTitle(0),'New learner')
  assert.equal(rankTitle(400),'Confident explorer')
  assert.equal(rankTitle(1900),'Mandarin champion')
+})
+
+test('speaking mission awards five XP per distinct daily phrase without inflating quiz accuracy',()=>{
+ let game=emptyGame()
+ const date='2026-12-22'
+ game=earnSpeaking(game,date,'你好')
+ assert.equal(game.xp,5)
+ assert.equal(earnSpeaking(game,date,'你好'),game)
+ game=earn(game,date,'correct')
+ game=earnSpeaking(game,date,'谢谢')
+ game=earnSpeaking(game,date,'再见')
+ assert.equal(game.xp,25)
+ assert.equal(speakingCount(game,date),3)
+ assert.equal(game.days[date].correct,1)
+ assert.equal(game.days[date].answers,1)
+ assert.equal(achievements(game,date).find(a=>a.title==='Speaking explorer').unlocked,true)
+ assert.deepEqual(readGame(JSON.stringify(game)),game)
+ game=earnSpeaking(game,'2026-12-23','你好')
+ assert.equal(speakingCount(game,'2026-12-23'),1)
+ assert.equal(game.xp,30)
+ assert.equal(earnSpeaking(game,date,''),game)
 })
