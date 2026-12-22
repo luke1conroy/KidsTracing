@@ -20,6 +20,9 @@ export function LiveTutor({profile}:{profile:string}){
  const [memoryNotice,setMemoryNotice]=useState('')
  function updateMemory(next:typeof saved){try{localStorage.setItem(memoryKey,JSON.stringify(next));setSaved(next);setMemoryNotice('')}catch{setMemoryNotice('Could not save your notebook on this device.')}}
  const [token,setToken]=useState('')
+ const [checking,setChecking]=useState(false)
+ const [checkMessage,setCheckMessage]=useState('')
+ const checkAbort=useRef<AbortController|null>(null)
  const [consent,setConsent]=useState(false)
  const [state,setState]=useState<'idle'|'connecting'|'live'>('idle')
  const [muted,setMuted]=useState(false)
@@ -40,10 +43,24 @@ export function LiveTutor({profile}:{profile:string}){
  useEffect(()=>{
   const hide=()=>{if(document.hidden&&connection.current)stop('Session ended when the app went into the background.')}
   document.addEventListener('visibilitychange',hide)
-  return()=>{document.removeEventListener('visibilitychange',hide);const c=connection.current;connection.current=null;if(c)dispose(c)}
+  return()=>{checkAbort.current?.abort();document.removeEventListener('visibilitychange',hide);const c=connection.current;connection.current=null;if(c)dispose(c)}
  },[])
+ async function checkConnection(){
+  if(!endpoint||!token.trim()||checkAbort.current||connection.current)return
+  const abort=new AbortController();checkAbort.current=abort;setChecking(true);setCheckMessage('Checking server configuration…')
+  const timer=setTimeout(()=>abort.abort(),10000)
+  try{
+   const response=await fetch(endpoint+'/check',{method:'POST',headers:{Authorization:'Bearer '+token.trim()},signal:abort.signal,cache:'no-store',redirect:'error'})
+   if(response.status===401)setCheckMessage('Access token rejected. Check your tutor token.')
+   else if(response.status===503)setCheckMessage('Server reached, but voice is disabled or not configured.')
+   else if(response.status===404)setCheckMessage('Server check unavailable. Update the tutor backend and proxy routes.')
+   else if(!response.ok)setCheckMessage('Server check failed: HTTP '+response.status+'.')
+   else{const data=await response.json();setCheckMessage(data.configured===true&&data.providerChecked===false?'Server and token verified. Microphone and live provider still need testing.':'Unexpected server response; verify the tutor address.')}
+  }catch{setCheckMessage('Cannot reach the tutor check. Verify the HTTPS address, certificate, network and CORS settings.')}
+  finally{clearTimeout(timer);if(checkAbort.current===abort){checkAbort.current=null;setChecking(false)}}
+ }
  async function start(){
-  if(!endpoint||!consent||!token.trim()||connection.current)return
+  if(!endpoint||!consent||!token.trim()||connection.current||checkAbort.current)return
   if(!navigator.mediaDevices?.getUserMedia||typeof RTCPeerConnection==='undefined'){setStatus('Live microphone or WebRTC is unavailable.');return}
   setState('connecting');setStatus('Connecting to your tutor…');setCards([]);setCardNotice('')
   let c:Connection|undefined
@@ -106,12 +123,14 @@ export function LiveTutor({profile}:{profile:string}){
  return <section className="lab-card lab-live">
  <div className="lab-kicker">LIVE · BEGINNER MANDARIN</div><h2>Your speaking partner</h2>
  <p>Talk naturally, pause to think, and ask for corrections. Pinyin and English learning cards appear as the tutor responds.</p>
- {!local&&<details open={!enabled}><summary>Tutor connection settings</summary><label>Trusted HTTPS tutor address <input type="url" placeholder="https://your-tutor.example.com" value={service} disabled={state!=='idle'} onChange={e=>{setService(e.target.value);setToken('');setConsent(false)}}/></label><p>Only enter an address you control or trust. Your access token is sent to that service. Never enter your OpenAI API key.</p></details>}
+ {!local&&<details open={!enabled}><summary>Tutor connection settings</summary><label>Trusted HTTPS tutor address <input type="url" placeholder="https://your-tutor.example.com" value={service} disabled={state!=='idle'||checking} onChange={e=>{setService(e.target.value);setToken('');setConsent(false);setCheckMessage('')}}/></label><p>Only enter an address you control or trust. Your access token is sent to that service. Never enter your OpenAI API key.</p></details>}
  {!enabled?<p>Enter your trusted HTTPS tutor backend address to enable live voice. Use guided Chat offline in the meantime.</p>:<>
  {!local&&<p><small>Connected service: {endpoint}</small></p>}
  <p>Online AI voice sends microphone audio to OpenAI and may incur API charges. AI pronunciation feedback can be wrong. Use only when parked or at home.</p>
  <label><input type="checkbox" checked={consent} disabled={state!=='idle'} onChange={e=>setConsent(e.target.checked)}/> I agree to send audio for this session</label>
- <p><label>Tutor access token <input type="password" autoComplete="off" value={token} disabled={state!=='idle'} onChange={e=>setToken(e.target.value)}/></label></p>
+ <p><label>Tutor access token <input type="password" autoComplete="off" value={token} disabled={state!=='idle'||checking} onChange={e=>{setToken(e.target.value);setCheckMessage('')}}/></label></p>
+ <button disabled={state!=='idle'||checking||!token.trim()} onClick={()=>void checkConnection()}>{checking?'Checking…':'Check tutor connection (no API charge)'}</button>
+ {checkMessage&&<p role="status">{checkMessage}</p>}
  {saved.length>0&&<label><input type="checkbox" checked={review} disabled={state!=='idle'} onChange={e=>setReview(e.target.checked)}/> Review up to three saved corrections in this session (send them to the AI tutor)</label>}
  <label>Conversation topic <select value={topic} disabled={state!=='idle'||(review&&saved.length>0)} onChange={e=>setTopic(e.target.value)}>{liveTopics.map(t=><option key={t.id} value={t.id}>{t.label}</option>)}</select></label>
  <label>Speaking pace <select value={pace} disabled={state!=='idle'||(review&&saved.length>0)} onChange={e=>setPace(e.target.value)}><option value="slow">Extra slow</option><option value="natural">Natural beginner pace</option></select></label>
@@ -119,7 +138,7 @@ export function LiveTutor({profile}:{profile:string}){
  <div className="lab-live-orb" aria-hidden="true">{state==='live'?(muted?'Ⅱ':'●'):state==='connecting'?'…':'○'}</div>
  <p role="status">{status||'Ready for a five-minute conversation'}</p>
  <audio ref={player} autoPlay controls/>
- <div className="lab-actions">{state==='idle'?<button className="lab-primary" disabled={!consent||!token.trim()} onClick={()=>void start()}>Start conversation</button>:<><button onClick={()=>stop()}>End conversation</button>{state==='live'&&<button onClick={toggleMute}>{muted?'Unmute microphone':'Mute microphone'}</button>}</>}</div>
+ <div className="lab-actions">{state==='idle'?<button className="lab-primary" disabled={!consent||!token.trim()||checking} onClick={()=>void start()}>Start conversation</button>:<><button onClick={()=>stop()}>End conversation</button>{state==='live'&&<button onClick={toggleMute}>{muted?'Unmute microphone':'Mute microphone'}</button>}</>}</div>
  {cardNotice&&<p role="status">{cardNotice}</p>}
  <div aria-live="polite">{cards.map((card,i)=><div className="lab-bubble" key={i}>{card.learnerHanzi&&<div className="lab-learner"><small>You said</small><p className="lab-pinyin">{card.learnerPinyin}</p><p lang="zh-Hans">{card.learnerHanzi}</p></div>}<small>Tutor</small><p className="lab-pinyin" lang="zh-Latn-pinyin">{card.pinyin}</p><p className="lab-hanzi" lang="zh-Hans">{card.hanzi}</p><p>{card.english}</p>{card.correction&&<div className="lab-feedback"><strong>Correction</strong><p>{card.correction}</p><button disabled={saved.some(s=>s.hanzi===card.hanzi&&s.correction===card.correction)} onClick={()=>updateMemory(saveCorrection(saved,card))}>{saved.some(s=>s.hanzi===card.hanzi&&s.correction===card.correction)?'Saved to notebook':'Save correction for review'}</button></div>}</div>)}</div>
  <small>Learning cards are generated by the model and may be incomplete or inaccurate. Session history is held in memory unless you choose to save a correction.</small>
