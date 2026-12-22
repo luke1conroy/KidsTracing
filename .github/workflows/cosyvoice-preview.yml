@@ -5,14 +5,11 @@ on:
     branches: [feature/mandarin-lab]
     paths:
       - 'scripts/generate-cosyvoice-audio.py'
-      - 'src/mandarin-lab.tsx'
-      - 'src/mandarin-quiz.tsx'
-      - 'src/mandarin-adult-vocabulary.ts'
-      - 'src/mandarin.ts'
-      - 'src/mandarin-drills.ts'
-      - 'src/mandarin-scenarios.ts'
-      - 'src/mandarin-lab.css'
-      - 'src/pronunciation.ts'
+      - 'src/**'
+      - 'tests/**'
+      - 'package.json'
+      - 'package-lock.json'
+      - 'capacitor.config.ts'
       - '.github/workflows/cosyvoice-preview.yml'
 permissions:
   contents: read
@@ -100,8 +97,27 @@ jobs:
               p.write_text(s)
           PY
       - run: npx cap sync android
-      - run: bash gradlew assembleDebug
+      - name: Cache generated Android Gradle dependencies
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.gradle/caches
+            ~/.gradle/wrapper
+          key: ${{ runner.os }}-mandarin-gradle-v1-${{ hashFiles('android/**/*.gradle*', 'android/gradle/wrapper/gradle-wrapper.properties', 'package-lock.json') }}
+      - name: Assemble Android APK with bounded rate-limit retry
         working-directory: android
+        run: |
+          set -o pipefail
+          for delay in 30 90 0; do
+            if bash gradlew assembleDebug --no-daemon --max-workers=2 2>&1 | tee /tmp/mandarin-gradle.log; then
+              exit 0
+            fi
+            if [ "$delay" = 0 ] || ! grep -Eqi '429|Too Many Requests' /tmp/mandarin-gradle.log; then
+              exit 1
+            fi
+            sleep "$delay"
+          done
+          exit 1
       - uses: actions/upload-artifact@v4
         with:
           name: KidsTracing-CosyVoice-candidate
