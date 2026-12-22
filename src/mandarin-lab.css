@@ -110,3 +110,17 @@
 .lab-quiz-finish{text-align:center;background:#fff8e6;border-radius:20px;padding:22px 10px}.lab-quiz-finish>span{font-size:3rem}
 @media(max-width:350px){.lab-path-node{grid-template-columns:34px minmax(0,1fr) auto;gap:6px}.lab-path-icon{width:32px;height:36px}.lab-game-hero{padding:16px}}
 @media(prefers-reduced-motion:no-preference){.mandarin-lab .lab-menu-items button,.mandarin-lab .lab-path-node button{transition:transform .12s,background .12s}.mandarin-lab button:active:not(:disabled){transform:scale(.98)}.lab-quiz-finish{animation:lab-game-enter .25s ease-out}@keyframes lab-game-enter{from{transform:translateY(6px);opacity:.5}to{transform:translateY(0);opacity:1}}}
+
+/* Adventure map: high contrast, large touch targets, no forced pacing. */
+.mandarin-lab .lab-world-teaser{background:#e8f4ec;border-color:#badacb}
+.mandarin-lab .lab-world-teaser button{width:100%}
+.lab-world-node{position:relative;display:grid;grid-template-columns:52px minmax(0,1fr) auto;align-items:center;gap:12px;padding:14px 8px;margin:18px 0;border:1px solid #dce8e2;border-radius:20px;background:#fff}
+.lab-world-node:not(:last-child)::after{content:'';position:absolute;left:34px;top:100%;height:19px;border-left:3px dotted #b6d2c3}
+.lab-world-node.available{border:2px solid #14765f;background:#eef8f1}.lab-world-node.passed{border-color:#e1c47b;background:#fffbef}.lab-world-node.locked{background:#f2f5f3;color:#52655e}
+.lab-world-icon{height:50px;width:50px;display:grid;place-items:center;background:#e1f1e8;border-radius:16px;font-size:1.75rem}
+.lab-world-node.passed .lab-world-icon{background:#faeac0}.lab-world-node.locked .lab-world-icon{filter:grayscale(.8)}
+.lab-world-node h3{margin:0;font-size:1rem;line-height:1.3}.lab-world-node small{font-size:.72rem;color:#52655e}
+.lab-world-stars,.lab-world-finish strong{letter-spacing:.13em;color:#966000;font-size:1.3rem}.lab-world-node.locked .lab-world-stars{color:#71827a}
+.mandarin-lab .lab-world-node button{padding:10px 12px;font-size:.85rem}
+.lab-world-finish{text-align:center;background:#fff4d8;border-radius:16px;padding:16px;margin:16px 0}.lab-world-finish strong{font-size:2.4rem}
+@media(max-width:350px){.lab-world-node{grid-template-columns:38px minmax(0,1fr) auto;gap:7px}.lab-world-icon{width:36px;height:40px;font-size:1.3rem}.lab-world-node:not(:last-child)::after{left:26px}.mandarin-lab .lab-world-node button{padding:7px}}
