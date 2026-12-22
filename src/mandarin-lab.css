@@ -152,3 +152,14 @@
  @keyframes lab-xp-rise{0%{opacity:0;transform:translate(-50%,8px) scale(.9)}15%,70%{opacity:1;transform:translate(-50%,0) scale(1)}100%{opacity:0;transform:translate(-50%,-12px)}}
  @keyframes lab-level-reveal{from{opacity:0;transform:translateY(-8px)}to{opacity:1;transform:translateY(0)}}
 }
+
+/* Daily speaking mission and self-reported practice reward. */
+.mandarin-lab .lab-speaking-teaser{background:#edf4ff;border-color:#c6d9ee}
+.mandarin-lab .lab-speaking-teaser button,.mandarin-lab .lab-speaking-check button{display:block;width:100%;margin-top:12px}
+.lab-speaking-mission{display:grid;grid-template-columns:48px minmax(0,1fr);align-items:center;gap:12px;background:#edf4ff;border:1px solid #c6d9ee;border-radius:18px;padding:14px;margin:12px 0 20px}
+.lab-speaking-mission>span{display:grid;place-items:center;width:44px;height:44px;background:white;border-radius:14px;font-size:1.55rem}
+.lab-speaking-mission strong,.lab-speaking-mission small{display:block}
+.lab-speaking-mission small{font-size:.82rem;color:#536c65}
+.lab-speaking-mission progress{display:block;height:10px;margin-top:8px}
+.lab-speaking-check{background:#e8f4ec;border:1px solid #c6dfd0;border-radius:16px;padding:14px;margin:16px 0}
+.lab-speaking-check p{font-size:.85rem;margin:0}
