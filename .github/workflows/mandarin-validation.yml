@@ -40,6 +40,7 @@ jobs:
         with:
           distribution: temurin
           java-version: '21'
+          cache: gradle
       - name: Verify preinstalled Android SDK
         run: |
           test -d "$ANDROID_HOME/platforms"
@@ -87,8 +88,20 @@ jobs:
               p.write_text(s)
           PY
       - run: npx cap sync android
-      - run: bash gradlew assembleDebug
+      - name: Assemble Android APK with bounded rate-limit retry
         working-directory: android
+        run: |
+          set -o pipefail
+          for delay in 30 90 0; do
+            if bash gradlew assembleDebug --no-daemon --max-workers=2 2>&1 | tee /tmp/mandarin-gradle.log; then
+              exit 0
+            fi
+            if [ "$delay" = 0 ] || ! grep -Eqi '429|Too Many Requests' /tmp/mandarin-gradle.log; then
+              exit 1
+            fi
+            sleep "$delay"
+          done
+          exit 1
       - uses: actions/upload-artifact@v4
         with:
           name: KidsTracing-MandarinLab-debug
