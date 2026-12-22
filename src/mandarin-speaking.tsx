@@ -4,8 +4,33 @@ import {sentences} from './mandarin-drills'
 import {speakLine} from './mandarin-voice'
 type Recognition={lang:string;continuous:boolean;interimResults:boolean;onresult:((event:{results:ArrayLike<ArrayLike<{transcript:string}>>})=>void)|null;onerror:((event:{error:string})=>void)|null;onend:(()=>void)|null;start:()=>void;abort:()=>void}
 const speechWindow=window as Window & {SpeechRecognition?:new()=>Recognition;webkitSpeechRecognition?:new()=>Recognition}
-export function SpeakingDrill(){
- const [index,setIndex]=useState(0)
+type SpeakingRating='practice'|'comfortable'
+type SpeakingHistory=Record<string,SpeakingRating>
+const speakingKey=(profile:string)=>'mandarinlab:speaking-rating:v1:'+profile
+function readRatings(profile:string):SpeakingHistory{
+ try{
+  const raw:unknown=JSON.parse(localStorage.getItem(speakingKey(profile))??'{}')
+  if(!raw||typeof raw!=='object'||Array.isArray(raw))return {}
+  return Object.fromEntries(Object.entries(raw).filter(([phrase,rating])=>sentences.some(s=>s.tokens.join('')===phrase)&&(rating==='practice'||rating==='comfortable')))
+ }catch{return {}}
+}
+export function SpeakingProgress({profile}:{profile:string}){
+ const history=readRatings(profile)
+ const comfortable=Object.values(history).filter(r=>r==='comfortable').length
+ const practice=Object.values(history).filter(r=>r==='practice').length
+ return <div className="lab-skill"><h3>Speaking self-assessment</h3><p>{comfortable} of {sentences.length} phrases marked comfortable · {practice} need practice</p><p>These are your own ratings, not automated pronunciation scores.</p></div>
+}
+export function SpeakingDrill({profile='default'}:{profile?:string}){
+ const [ratings,setRatings]=useState(()=>readRatings(profile))
+ const [saveError,setSaveError]=useState(false)
+ const [index,setIndex]=useState(()=>{const i=sentences.findIndex(s=>ratings[s.tokens.join('')]==='practice');return i>=0?i:0})
+ function rate(value:SpeakingRating){
+  const next={...ratings,[q.tokens.join('')]:value}
+  setRatings(next)
+  try{localStorage.setItem(speakingKey(profile),JSON.stringify(next));setSaveError(false)}catch{setSaveError(true)}
+ }
+ function move(i:number){stopReference();clearClip();setTranscript('');setError('');setIndex(i)}
+ function nextReview(){const order=Array.from({length:sentences.length},(_,i)=>(index+i+1)%sentences.length);const next=order.find(i=>ratings[sentences[i].tokens.join('')]==='practice');move(next??order.find(i=>!ratings[sentences[i].tokens.join('')])??order[0])}
  const reference=useRef<AbortController|null>(null)
  const [playing,setPlaying]=useState(false)
  function stopReference(){reference.current?.abort();reference.current=null;setPlaying(false)}
@@ -67,7 +92,7 @@ export function SpeakingDrill(){
    r.start();setStatus('recording');timer.current=setTimeout(stop,15000)
   }catch(e){stream.current?.getTracks().forEach(t=>t.stop());stream.current=null;if(alive.current){setError(e instanceof Error?e.message:'Microphone unavailable.');setStatus('idle')}}
  }
- return <section className="lab-card"><h2>Speaking practice</h2><p>{q.english}</p><p className="lab-pinyin" lang="zh-Latn-pinyin">{q.pinyin}</p><p className="lab-hanzi" lang="zh-Hans">{q.tokens.join('')}</p><p>Listen to the example, repeat it aloud, then compare your own recording. Recordings stay in memory and are not uploaded or scored.</p>
+ return <section className="lab-card"><h2>Speaking practice</h2><label>Choose a phrase <select value={index} disabled={status!=='idle'||recognising} onChange={e=>move(Number(e.target.value))}>{sentences.map((s,i)=><option key={s.english} value={i}>{s.english}{ratings[s.tokens.join('')]==='practice'?' · Revise':ratings[s.tokens.join('')]==='comfortable'?' · Comfortable':''}</option>)}</select></label><p>{q.english}</p><p className="lab-pinyin" lang="zh-Latn-pinyin">{q.pinyin}</p><p className="lab-hanzi" lang="zh-Hans">{q.tokens.join('')}</p><p>Listen to the example, repeat it aloud, then compare your own recording. Recordings stay in memory and are not uploaded or scored.</p>
  <div className="lab-actions"><button disabled={status!=='idle'||recognising} onClick={()=>void listenReference()}>Listen to example</button><button disabled={status!=='idle'||recognising} onClick={()=>void listenReference(true)}>Slow example</button>{playing&&<button onClick={stopReference}>Stop example</button>}</div>
  <button disabled={status==='starting'||recognising} onClick={()=>status==='recording'?stop():void start()}>{status==='recording'?'Stop recording':status==='starting'?'Waiting for microphone…':'Record (up to 15 seconds)'}</button>
  {url&&<audio controls src={url}/>}
@@ -76,6 +101,10 @@ export function SpeakingDrill(){
  <label>Optional transcript comparison (type what you said or paste a transcript)<input value={transcript} onChange={e=>setTranscript(e.target.value)}/></label>
  {transcript.trim()&&<p role="status">{transcriptMatch(q.tokens.join(''),transcript)?'Text matches the target.':'Text differs from the target.'} This checks written words only, not pronunciation or tones.</p>}
  {error&&<p role="status">{error}</p>}
- <button disabled={status!=='idle'||recognising} onClick={()=>{stopReference();clearClip();setTranscript('');setError('');setIndex(i=>(i+1)%sentences.length)}}>Next sentence</button>
+ <h3>How did that feel?</h3><p>Rate your own speaking after listening and repeating. Your rating does not measure tone accuracy.</p>
+ <div className="lab-actions"><button disabled={status!=='idle'||recognising} aria-pressed={ratings[q.tokens.join('')]==='practice'} onClick={()=>rate('practice')}>Needs more practice</button><button disabled={status!=='idle'||recognising} aria-pressed={ratings[q.tokens.join('')]==='comfortable'} onClick={()=>rate('comfortable')}>Comfortable</button></div>
+ {saveError&&<p role="status">Could not save your rating on this device.</p>}
+ <button disabled={status!=='idle'||recognising} onClick={nextReview}>Next recommended phrase</button>
+ <button disabled={status!=='idle'||recognising} onClick={()=>move((index+1)%sentences.length)}>Next sentence</button>
  </section>
 }
