@@ -5,6 +5,8 @@ on:
     branches: [feature/mandarin-lab]
     paths:
       - 'scripts/generate-cosyvoice-audio.py'
+      - 'scripts/install-android-local-tts.py'
+      - 'scripts/android-local-tts/**'
       - 'src/**'
       - 'tests/**'
       - 'package.json'
@@ -96,6 +98,8 @@ jobs:
               s=s.replace('</manifest>', '    <uses-permission android:name="android.permission.RECORD_AUDIO" />\n</manifest>')
               p.write_text(s)
           PY
+      - name: Install local-only Mandarin speech fallback
+        run: python scripts/install-android-local-tts.py
       - run: npx cap sync android
       - name: Cache generated Android Gradle dependencies
         uses: actions/cache@v4
