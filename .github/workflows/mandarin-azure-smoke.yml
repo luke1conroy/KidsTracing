@@ -59,28 +59,9 @@ jobs:
             curl --max-time 10 -sS -D - -o /dev/null -X OPTIONS -H "Origin: $1" -H 'Access-Control-Request-Method: POST' -H 'Access-Control-Request-Headers: authorization,content-type' "$url/api/voice/check"
           }
           allowed_headers="$(preflight https://localhost | tr -d '\r')"
-          grep -qi '^access-control-allow-origin: https://localhost
+          grep -Fxiq 'access-control-allow-origin: https://localhost' <<< "$allowed_headers"
           denied_headers="$(preflight https://unapproved.invalid)"
           if grep -qi '^access-control-allow-origin:' <<< "$denied_headers"; then
-            echo "Unapproved CORS origin"; exit 1
-          fi
-          docker exec mandarin-smoke-tutor sh -c 'mkdir -p /state/MandarinLab && echo persistent > /state/MandarinLab/smoke-marker'
-          docker rm -f mandarin-smoke-proxy mandarin-smoke-tutor
-          docker run -d --name mandarin-smoke-tutor -p 127.0.0.1:8080:8080 -v mandarin-smoke-state:/state -e MANDARIN_TUTOR_TOKEN="$token" mandarin-tutor:smoke
-          docker run -d --name mandarin-smoke-proxy --network container:mandarin-smoke-tutor mandarin-proxy:smoke
-          docker exec mandarin-smoke-tutor sh -c 'test "$(cat /state/MandarinLab/smoke-marker)" = persistent'
-          for i in {1..30}; do
-            if curl -fsS --max-time 3 "$url/health" >/dev/null; then break; fi
-            sleep 1
-          done
-          curl -fsS --max-time 5 "$url/health" >/dev/null
-          docker stop mandarin-smoke-tutor
-          if curl -fsS --max-time 5 "$url/health" >/dev/null; then
-            echo "Health must fail when backend stops"; exit 1
-          fi
-          echo "Container smoke test passed; no Azure changes or OpenAI calls."
- <<< "$allowed_headers"
-          if preflight https://unapproved.invalid | grep -qi '^access-control-allow-origin:'; then
             echo "Unapproved CORS origin"; exit 1
           fi
           docker exec mandarin-smoke-tutor sh -c 'mkdir -p /state/MandarinLab && echo persistent > /state/MandarinLab/smoke-marker'
