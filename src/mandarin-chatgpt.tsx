@@ -1,14 +1,15 @@
 import {useEffect,useState} from 'react'
 import {TutorAudio} from './mandarin-tutor-audio'
 import {tutorTopics,tutorLevels,tutorDurations,lessonInstructions} from './mandarin-tutor-curriculum'
+import {readLesson,topicProgress,type LessonContext} from './mandarin-tutor-progress'
 const topics=tutorTopics.map(t=>t.name as string)
-type Summary={version:1;sessionId:string;vocabulary:{hanzi:string;pinyin:string;english:string}[];corrections:string[]}
+type Summary={version:1;sessionId:string;vocabulary:{hanzi:string;pinyin:string;english:string}[];corrections:string[];lesson?:LessonContext}
 export function parse(raw:string,id?:string):Summary{
  if(raw.length>20000)throw Error('Summary is too large.')
  const x=JSON.parse(raw.trim().replace(/^\x60\x60\x60(?:json)?\s*/i,'').replace(/\s*\x60\x60\x60$/,''))
  const valid=(v:unknown)=>typeof v==='string'&&v.trim().length>0&&v.length<=500
  if(x?.version!==1||typeof x.sessionId!=='string'||!/^session-[a-z0-9-]+$/.test(x.sessionId)|| (id&&x.sessionId!==id)||!Array.isArray(x.vocabulary)||x.vocabulary.length>30||!x.vocabulary.every((v:any)=>v&&valid(v.hanzi)&&valid(v.pinyin)&&valid(v.english))||!Array.isArray(x.corrections)||x.corrections.length>30||!x.corrections.every(valid))throw Error('Invalid summary or session ID.')
- return {version:1,sessionId:x.sessionId,vocabulary:x.vocabulary.map((v:any)=>({hanzi:v.hanzi,pinyin:v.pinyin,english:v.english})),corrections:x.corrections}
+ return {version:1,sessionId:x.sessionId,vocabulary:x.vocabulary.map((v:any)=>({hanzi:v.hanzi,pinyin:v.pinyin,english:v.english})),corrections:x.corrections,lesson:readLesson(x.lesson)}
 }
 export function ChatGPTTutor({profile,known,review}:{profile:string;known:string[];review:string[]}){
  const key='mandarinlab:chatgpt:v1:'+profile
@@ -20,7 +21,9 @@ export function ChatGPTTutor({profile,known,review}:{profile:string;known:string
  const objective=tutorTopics.find(t=>t.name===topic)?.goal??tutorTopics[0].goal
  const [tab,setTab]=useState<'practice'|'import'|'review'>(()=>{try{return localStorage.getItem(key+':awaiting')==='1'?'import':'practice'}catch{return 'practice'}})
  useEffect(()=>{try{localStorage.setItem(key+':topic',topic);localStorage.setItem(key+':level',level);localStorage.setItem(key+':minutes',String(minutes))}catch{}},[key,topic,level,minutes])
- function markHandoff(){try{localStorage.setItem(key+':awaiting','1')}catch{}setTab('import')}
+ function markHandoff(){try{localStorage.setItem(key+':awaiting','1');const existing=readPendingLesson();if(!existing)localStorage.setItem(key+':lesson',JSON.stringify({sessionId:id,lesson:{topic,level,minutes}}))}catch{}setTab('import')}
+ function readPendingLesson(){try{const x=JSON.parse(localStorage.getItem(key+':lesson')??'null');return x?.sessionId===id?readLesson(x.lesson):undefined}catch{return undefined}}
+ const coverage=topicProgress(history,level)
 
  const [share,setShare]=useState(false)
  const pendingKey=key+':pending'
@@ -60,7 +63,7 @@ export function ChatGPTTutor({profile,known,review}:{profile:string;known:string
   catch{setStatus('In the same ChatGPT conversation, say: Finish and return my JSON session summary.')}
  }
  function inspect(value=raw){try{const x=parse(value,id);if(history.some(s=>s.sessionId===x.sessionId))throw Error('Session already saved.');setPreview(x);setStatus('Review the summary before saving.')}catch(e){setPreview(null);setStatus(e instanceof Error?e.message:'Invalid summary.')}}
- function save(){if(!preview||history.some(s=>s.sessionId===preview.sessionId))return;const next=[preview,...history].slice(0,100);try{localStorage.setItem(key,JSON.stringify(next));setHistory(next);setPreview(null);setRaw('');setStatus('Session saved locally.');setId(newId());setTab('review');try{localStorage.removeItem(key+':awaiting')}catch{}}catch{setStatus('Could not save on this device.')}}
+ function save(){if(!preview||history.some(s=>s.sessionId===preview.sessionId))return;const lesson=readPendingLesson();const next=[{...preview,lesson},...history].slice(0,100);try{localStorage.setItem(key,JSON.stringify(next));setHistory(next);setPreview(null);setRaw('');setStatus('Session saved locally.');setId(newId());setTab('review');try{localStorage.removeItem(key+':awaiting');localStorage.removeItem(key+':lesson')}catch{}}catch{setStatus('Could not save on this device.')}}
  return <section className="lab-card">
  <small className="lab-kicker">CHATGPT · NO EXTRA API FEES</small>
  <h2>Your Mandarin tutor</h2>
@@ -70,19 +73,22 @@ export function ChatGPTTutor({profile,known,review}:{profile:string;known:string
  </nav>
  {tab==='practice'&&<>
   <h3>Choose today's conversation</h3>
+  {readPendingLesson()&&<div className="lab-skill"><p>A lesson is already awaiting feedback. Import it before starting another.</p><button onClick={()=>setTab('import')}>Return to pending lesson</button><button onClick={()=>{if(window.confirm('Discard this pending lesson? Its summary can no longer be imported.')){try{localStorage.removeItem(key+':awaiting');localStorage.removeItem(key+':lesson')}catch{}setId(newId());setRaw('');setPreview(null);setStatus('Ready for a new lesson.')}}}>Discard pending lesson</button></div>}
+  <div className="lab-skill"><strong>{coverage.covered} / {coverage.total} topics practised at {level.toLowerCase()} level</strong><progress value={coverage.covered} max={coverage.total} aria-label="Topics practised"/><p>Recommended next: {coverage.recommended}</p><button onClick={()=>setTopic(coverage.recommended)}>Choose recommended topic</button><small>Based on saved lesson coverage, not fluency or mastery.</small></div>
   <p>Internet and ChatGPT access required. Live conversation uses ChatGPT's own voice.</p>
-  <label>Topic <select value={topic} onChange={e=>setTopic(e.target.value)}>{Array.from(new Set(tutorTopics.map(t=>t.group))).map(g=><optgroup key={g} label={g}>{tutorTopics.filter(t=>t.group===g).map(t=><option key={t.name}>{t.name}</option>)}</optgroup>)}</select></label>
+  <label>Topic <select value={topic} onChange={e=>setTopic(e.target.value)}>{Array.from(new Set(tutorTopics.map(t=>t.group))).map(g=><optgroup key={g} label={g}>{tutorTopics.filter(t=>t.group===g).map(t=><option key={t.name} value={t.name}>{t.name}{coverage.counts[t.name]>0?' · practised':''}</option>)}</optgroup>)}</select></label>
   <label>Level <select value={level} onChange={e=>setLevel(e.target.value)}>{levels.map(t=><option key={t}>{t}</option>)}</select></label>
   <p>{objective}</p>
   <label>Practice time <select value={minutes} onChange={e=>setMinutes(Number(e.target.value))}>{tutorDurations.map(m=><option key={m} value={m}>{m} minutes</option>)}</select></label>
   <label><input type="checkbox" checked={share} onChange={e=>setShare(e.target.checked)}/> Include local learning progress in prompt</label>
   <details><summary>Preview or manually copy tutor instructions</summary><textarea aria-label="Tutor prompt" readOnly rows={8} value={prompt} style={{width:'100%'}}/></details>
-  <div className="lab-actions"><button onClick={()=>void copy()}>Copy tutor prompt</button>{typeof navigator.share==='function'&&<button onClick={()=>void sharePrompt()}>Share prompt…</button>}</div>
+  <div className="lab-actions"><button disabled={!!readPendingLesson()} onClick={()=>void copy()}>Copy tutor prompt</button>{typeof navigator.share==='function'&&<button disabled={!!readPendingLesson()} onClick={()=>void sharePrompt()}>Share prompt…</button>}</div>
   <a href="https://chatgpt.com/" target="_blank" rel="noopener noreferrer" onClick={markHandoff}>Open ChatGPT</a>
   <p>Paste the copied instructions in a new ChatGPT conversation and start Voice.</p>
  </>}
  {tab==='import'&&<>
   <h3>Return from your lesson</h3>
+  {readPendingLesson()&&<p>Lesson: {readPendingLesson()?.topic} · {readPendingLesson()?.level}</p>}
   <p>In the same ChatGPT conversation, ask for your JSON summary. Copy the summary, then come back here.</p>
   <div className="lab-actions"><button onClick={()=>void copyFinish()}>Copy finish request</button><a href="https://chatgpt.com/" target="_blank" rel="noopener noreferrer">Open ChatGPT</a></div>
   <textarea aria-label="Session JSON" placeholder="Paste your session summary here" rows={5} value={raw} onChange={e=>{setRaw(e.target.value);setPreview(null)}} style={{width:'100%'}}/>
@@ -93,7 +99,7 @@ export function ChatGPTTutor({profile,known,review}:{profile:string;known:string
   <h3>Personalised revision</h3><p>{queue.length} due · self-rated recall · works offline</p>
   {current?<div className="lab-skill"><p>Say the Mandarin for:</p><h3>{current[1].english}</h3>{revealed===current[0]?<><p className="lab-hanzi" lang="zh-Hans">{current[1].hanzi}</p><p className="lab-pinyin">{current[1].pinyin}</p><TutorAudio text={current[1].hanzi}/><div className="lab-actions"><button onClick={()=>rate(false)}>Again · 1 min</button><button onClick={()=>rate(true)}>Got it</button></div></>:<button onClick={()=>setRevealed(current[0])}>Reveal answer</button>}</div>:<p>{words.length?'All caught up. Come back when a review is due.':'Import tutor feedback to create your own revision deck.'}</p>}
   <h3>Recent corrections to practise</h3>{Array.from(new Set(history.flatMap(s=>s.corrections))).slice(0,10).map(c=><p key={c}>{c}</p>)}
-  <details><summary>Saved sessions ({history.length})</summary>{history.map(s=><details key={s.sessionId}><summary>{s.vocabulary.length} words · {s.corrections.length} corrections</summary>{s.vocabulary.map((v,i)=><div key={i}><p>{v.hanzi} · {v.pinyin} · {v.english}</p><TutorAudio text={v.hanzi}/></div>)}{s.corrections.map((c,i)=><p key={i}>{c}</p>)}</details>)}</details>
+  <details><summary>Saved sessions ({history.length})</summary>{history.map(s=><details key={s.sessionId}><summary>{s.lesson?s.lesson.topic+' · '+s.lesson.level+' · ':''}{s.vocabulary.length} words · {s.corrections.length} corrections</summary>{s.vocabulary.map((v,i)=><div key={i}><p>{v.hanzi} · {v.pinyin} · {v.english}</p><TutorAudio text={v.hanzi}/></div>)}{s.corrections.map((c,i)=><p key={i}>{c}</p>)}</details>)}</details>
   <p>Recordings are preferred. If none exists, an installed offline Android Mandarin voice may be used.</p>
  </>}
  {status&&<p role="status">{status}</p>}
