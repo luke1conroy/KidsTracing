@@ -19,3 +19,18 @@ export function topicProgress(records:readonly LessonRecord[],level:string){
  const recommended=tutorTopics.reduce((best,t)=>counts[t.name]<counts[best.name]?t:best,tutorTopics[0])
  return {counts,covered,total:tutorTopics.length,recommended:recommended.name}
 }
+
+export type RecallEvidence={attempts:number;correct:number}
+export const progressionTargets={topics:12,words:20,accuracy:0.8} as const
+/** A conservative practice suggestion, not a proficiency assessment. */
+export function difficultyRecommendation(records:readonly LessonRecord[],level:string,evidence:readonly RecallEvidence[]){
+ const coverage=topicProgress(records,level)
+ const valid=evidence.filter(v=>Number.isSafeInteger(v.attempts)&&Number.isSafeInteger(v.correct)&&v.attempts>0&&v.correct>=0&&v.correct<=v.attempts)
+ const attempts=valid.reduce((sum,v)=>sum+v.attempts,0)
+ const correct=valid.reduce((sum,v)=>sum+v.correct,0)
+ const accuracy=attempts?correct/attempts:0
+ const index=tutorLevels.findIndex(l=>l===level)
+ const nextLevel=index>=0?tutorLevels[index+1]:undefined
+ const ready=!!nextLevel&&coverage.covered>=progressionTargets.topics&&valid.length>=progressionTargets.words&&accuracy>=progressionTargets.accuracy
+ return {covered:coverage.covered,reviewed:valid.length,attempts,accuracy,ready,nextLevel}
+}

@@ -1,7 +1,7 @@
 import {useEffect,useState} from 'react'
 import {TutorAudio} from './mandarin-tutor-audio'
 import {tutorTopics,tutorLevels,tutorDurations,lessonInstructions} from './mandarin-tutor-curriculum'
-import {readLesson,topicProgress,type LessonContext} from './mandarin-tutor-progress'
+import {readLesson,topicProgress,difficultyRecommendation,progressionTargets,type LessonContext} from './mandarin-tutor-progress'
 const topics=tutorTopics.map(t=>t.name as string)
 type Summary={version:1;sessionId:string;vocabulary:{hanzi:string;pinyin:string;english:string}[];corrections:string[];lesson?:LessonContext}
 export function parse(raw:string,id?:string):Summary{
@@ -37,6 +37,8 @@ export function ChatGPTTutor({profile,known,review}:{profile:string;known:string
  const [clock,setClock]=useState(Date.now)
  useEffect(()=>{const timer=window.setInterval(()=>setClock(Date.now()),30000);return()=>window.clearInterval(timer)},[])
  const words=Array.from(new Map([...history].reverse().flatMap(s=>s.vocabulary).map(v=>['word:'+v.hanzi+'|'+v.pinyin,v] as const)).entries())
+ const levelWordKeys=new Set(history.filter(s=>s.lesson?.level===level).flatMap(s=>s.vocabulary.map(v=>'word:'+v.hanzi+'|'+v.pinyin)))
+ const progression=difficultyRecommendation(history,level,words.filter(([k])=>levelWordKeys.has(k)&&!!ratings[k]).map(([k])=>ratings[k]))
  const queue=words.filter(([k])=>!ratings[k]||ratings[k].due<=clock).sort(([a],[b])=>(ratings[a]?.due??0)-(ratings[b]?.due??0))
  const current=queue[0]
  function rate(correct:boolean){
@@ -75,6 +77,7 @@ export function ChatGPTTutor({profile,known,review}:{profile:string;known:string
   <h3>Choose today's conversation</h3>
   {readPendingLesson()&&<div className="lab-skill"><p>A lesson is already awaiting feedback. Import it before starting another.</p><button onClick={()=>setTab('import')}>Return to pending lesson</button><button onClick={()=>{if(window.confirm('Discard this pending lesson? Its summary can no longer be imported.')){try{localStorage.removeItem(key+':awaiting');localStorage.removeItem(key+':lesson')}catch{}setId(newId());setRaw('');setPreview(null);setStatus('Ready for a new lesson.')}}}>Discard pending lesson</button></div>}
   <div className="lab-skill"><strong>{coverage.covered} / {coverage.total} topics practised at {level.toLowerCase()} level</strong><progress value={coverage.covered} max={coverage.total} aria-label="Topics practised"/><p>Recommended next: {coverage.recommended}</p><button onClick={()=>setTopic(coverage.recommended)}>Choose recommended topic</button><small>Based on saved lesson coverage, not fluency or mastery.</small></div>
+  <div className="lab-skill"><h4>Difficulty recommendation</h4>{progression.nextLevel?<><p>{progression.ready?'You could try '+progression.nextLevel.toLowerCase()+' practice.':'Keep practising at '+level.toLowerCase()+' level.'}</p><p>{progression.covered}/{progressionTargets.topics} topic target · {progression.reviewed}/{progressionTargets.words} distinct reviewed words · {progression.attempts?Math.round(progression.accuracy*100)+'% self-rated recall':'No recall results yet'} (target 80%)</p>{progression.ready&&<button disabled={!!readPendingLesson()} onClick={()=>{if(progression.nextLevel){setLevel(progression.nextLevel);setTopic(topicProgress(history,progression.nextLevel).recommended)}}}>Try {progression.nextLevel}</button>}</>:<p>Continue intermediate practice across new topics and weak vocabulary.</p>}<small>These are adjustable learning suggestions, not certified fluency scores. Vocabulary ratings are self-reported and may include practice at other levels.</small></div>
   <p>Internet and ChatGPT access required. Live conversation uses ChatGPT's own voice.</p>
   <label>Topic <select value={topic} onChange={e=>setTopic(e.target.value)}>{Array.from(new Set(tutorTopics.map(t=>t.group))).map(g=><optgroup key={g} label={g}>{tutorTopics.filter(t=>t.group===g).map(t=><option key={t.name} value={t.name}>{t.name}{coverage.counts[t.name]>0?' · practised':''}</option>)}</optgroup>)}</select></label>
   <label>Level <select value={level} onChange={e=>setLevel(e.target.value)}>{levels.map(t=><option key={t}>{t}</option>)}</select></label>
