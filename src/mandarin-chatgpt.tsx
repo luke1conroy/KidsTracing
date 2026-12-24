@@ -1,6 +1,7 @@
 import {useEffect,useState} from 'react'
 import {TutorAudio} from './mandarin-tutor-audio'
-const topics=['Ordering food','Family and home','Shopping','Travel','Daily routines','Free conversation']
+import {tutorTopics,tutorLevels,tutorDurations,lessonInstructions} from './mandarin-tutor-curriculum'
+const topics=tutorTopics.map(t=>t.name as string)
 type Summary={version:1;sessionId:string;vocabulary:{hanzi:string;pinyin:string;english:string}[];corrections:string[]}
 export function parse(raw:string,id?:string):Summary{
  if(raw.length>20000)throw Error('Summary is too large.')
@@ -13,10 +14,12 @@ export function ChatGPTTutor({profile,known,review}:{profile:string;known:string
  const key='mandarinlab:chatgpt:v1:'+profile
  const [history,setHistory]=useState<Summary[]>(()=>{try{const x=JSON.parse(localStorage.getItem(key)??'[]');return Array.isArray(x)?x.slice(0,100).map(v=>parse(JSON.stringify(v))):[]}catch{return []}})
  const [topic,setTopic]=useState(()=>{try{const v=localStorage.getItem(key+':topic');return v&&topics.includes(v)?v:topics[0]}catch{return topics[0]}})
- const levels=['Beginner','Elementary','Intermediate']
+ const levels:readonly string[]=tutorLevels
  const [level,setLevel]=useState(()=>{try{const v=localStorage.getItem(key+':level');return v&&levels.includes(v)?v:levels[0]}catch{return levels[0]}})
+ const [minutes,setMinutes]=useState(()=>{try{const n=Number(localStorage.getItem(key+':minutes'));return tutorDurations.some(m=>m===n)?n:5}catch{return 5}})
+ const objective=tutorTopics.find(t=>t.name===topic)?.goal??tutorTopics[0].goal
  const [tab,setTab]=useState<'practice'|'import'|'review'>(()=>{try{return localStorage.getItem(key+':awaiting')==='1'?'import':'practice'}catch{return 'practice'}})
- useEffect(()=>{try{localStorage.setItem(key+':topic',topic);localStorage.setItem(key+':level',level)}catch{}},[key,topic,level])
+ useEffect(()=>{try{localStorage.setItem(key+':topic',topic);localStorage.setItem(key+':level',level);localStorage.setItem(key+':minutes',String(minutes))}catch{}},[key,topic,level,minutes])
  function markHandoff(){try{localStorage.setItem(key+':awaiting','1')}catch{}setTab('import')}
 
  const [share,setShare]=useState(false)
@@ -42,7 +45,7 @@ export function ChatGPTTutor({profile,known,review}:{profile:string;known:string
  const [raw,setRaw]=useState('')
  const [preview,setPreview]=useState<Summary|null>(null)
  const [status,setStatus]=useState('')
- const prompt='Act as my Mandarin tutor. Level: '+level+'. Topic: '+topic+'. Use natural standard Mandarin, slow speech, simplified characters, tone-marked pinyin and English explanations. Ask one question at a time, wait for my answer, correct grammar and explain tones without claiming precise pronunciation scoring. '+(share?'Known vocabulary: '+known.slice(0,30).join(', ')+'. Review: '+review.slice(0,20).join(', ')+'. Previously missed imported words: '+words.filter(([k])=>ratings[k]&&ratings[k].attempts>ratings[k].correct).slice(0,15).map(([,v])=>v.hanzi).join(', ')+'. Recent corrections: '+history.slice(0,3).flatMap(s=>s.corrections).slice(0,8).join('; ')+'. ':'')+'When I say finish, return only JSON matching this example, with actual vocabulary and corrections: '+JSON.stringify({version:1,sessionId:id,vocabulary:[{hanzi:'你好',pinyin:'nǐ hǎo',english:'hello'}],corrections:['Example correction']})
+ const prompt='Act as my Mandarin tutor. Level: '+level+'. Topic: '+topic+'. '+lessonInstructions(topic,level,minutes)+' Use natural standard Mandarin, slow speech, simplified characters, tone-marked pinyin and English explanations. Ask one question at a time, wait for my answer, correct grammar and explain tones without claiming precise pronunciation scoring. '+(share?'Known vocabulary: '+known.slice(0,30).join(', ')+'. Review: '+review.slice(0,20).join(', ')+'. Previously missed imported words: '+words.filter(([k])=>ratings[k]&&ratings[k].attempts>ratings[k].correct).slice(0,15).map(([,v])=>v.hanzi).join(', ')+'. Recent corrections: '+history.slice(0,3).flatMap(s=>s.corrections).slice(0,8).join('; ')+'. ':'')+'When I say finish, return only JSON matching this example, with actual vocabulary and corrections: '+JSON.stringify({version:1,sessionId:id,vocabulary:[{hanzi:'你好',pinyin:'nǐ hǎo',english:'hello'}],corrections:['Example correction']})
  async function copy(){try{localStorage.setItem(pendingKey,id);await navigator.clipboard.writeText(prompt);markHandoff();setStatus('Copied. Open ChatGPT, paste the prompt and start Voice.')}catch{setStatus('Select and copy the prompt manually.')}}
  async function sharePrompt(){
   try{localStorage.setItem(pendingKey,id);await navigator.share({title:'Mandarin tutor practice',text:prompt});markHandoff();setStatus('Prompt shared. Start a conversation in ChatGPT if selected.')}
@@ -68,8 +71,10 @@ export function ChatGPTTutor({profile,known,review}:{profile:string;known:string
  {tab==='practice'&&<>
   <h3>Choose today's conversation</h3>
   <p>Internet and ChatGPT access required. Live conversation uses ChatGPT's own voice.</p>
-  <label>Topic <select value={topic} onChange={e=>setTopic(e.target.value)}>{topics.map(t=><option key={t}>{t}</option>)}</select></label>
+  <label>Topic <select value={topic} onChange={e=>setTopic(e.target.value)}>{Array.from(new Set(tutorTopics.map(t=>t.group))).map(g=><optgroup key={g} label={g}>{tutorTopics.filter(t=>t.group===g).map(t=><option key={t.name}>{t.name}</option>)}</optgroup>)}</select></label>
   <label>Level <select value={level} onChange={e=>setLevel(e.target.value)}>{levels.map(t=><option key={t}>{t}</option>)}</select></label>
+  <p>{objective}</p>
+  <label>Practice time <select value={minutes} onChange={e=>setMinutes(Number(e.target.value))}>{tutorDurations.map(m=><option key={m} value={m}>{m} minutes</option>)}</select></label>
   <label><input type="checkbox" checked={share} onChange={e=>setShare(e.target.checked)}/> Include local learning progress in prompt</label>
   <details><summary>Preview or manually copy tutor instructions</summary><textarea aria-label="Tutor prompt" readOnly rows={8} value={prompt} style={{width:'100%'}}/></details>
   <div className="lab-actions"><button onClick={()=>void copy()}>Copy tutor prompt</button>{typeof navigator.share==='function'&&<button onClick={()=>void sharePrompt()}>Share prompt…</button>}</div>
