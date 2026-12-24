@@ -12,8 +12,13 @@ export function parse(raw:string,id?:string):Summary{
 export function ChatGPTTutor({profile,known,review}:{profile:string;known:string[];review:string[]}){
  const key='mandarinlab:chatgpt:v1:'+profile
  const [history,setHistory]=useState<Summary[]>(()=>{try{const x=JSON.parse(localStorage.getItem(key)??'[]');return Array.isArray(x)?x.slice(0,100).map(v=>parse(JSON.stringify(v))):[]}catch{return []}})
- const [topic,setTopic]=useState(topics[0])
- const [level,setLevel]=useState('Beginner')
+ const [topic,setTopic]=useState(()=>{try{const v=localStorage.getItem(key+':topic');return v&&topics.includes(v)?v:topics[0]}catch{return topics[0]}})
+ const levels=['Beginner','Elementary','Intermediate']
+ const [level,setLevel]=useState(()=>{try{const v=localStorage.getItem(key+':level');return v&&levels.includes(v)?v:levels[0]}catch{return levels[0]}})
+ const [tab,setTab]=useState<'practice'|'import'|'review'>(()=>{try{return localStorage.getItem(key+':awaiting')==='1'?'import':'practice'}catch{return 'practice'}})
+ useEffect(()=>{try{localStorage.setItem(key+':topic',topic);localStorage.setItem(key+':level',level)}catch{}},[key,topic,level])
+ function markHandoff(){try{localStorage.setItem(key+':awaiting','1')}catch{}setTab('import')}
+
  const [share,setShare]=useState(false)
  const pendingKey=key+':pending'
  function newId(){return 'session-'+Date.now().toString(36)+'-'+Math.random().toString(36).slice(2)}
@@ -38,9 +43,9 @@ export function ChatGPTTutor({profile,known,review}:{profile:string;known:string
  const [preview,setPreview]=useState<Summary|null>(null)
  const [status,setStatus]=useState('')
  const prompt='Act as my Mandarin tutor. Level: '+level+'. Topic: '+topic+'. Use natural standard Mandarin, slow speech, simplified characters, tone-marked pinyin and English explanations. Ask one question at a time, wait for my answer, correct grammar and explain tones without claiming precise pronunciation scoring. '+(share?'Known vocabulary: '+known.slice(0,30).join(', ')+'. Review: '+review.slice(0,20).join(', ')+'. Previously missed imported words: '+words.filter(([k])=>ratings[k]&&ratings[k].attempts>ratings[k].correct).slice(0,15).map(([,v])=>v.hanzi).join(', ')+'. Recent corrections: '+history.slice(0,3).flatMap(s=>s.corrections).slice(0,8).join('; ')+'. ':'')+'When I say finish, return only JSON matching this example, with actual vocabulary and corrections: '+JSON.stringify({version:1,sessionId:id,vocabulary:[{hanzi:'你好',pinyin:'nǐ hǎo',english:'hello'}],corrections:['Example correction']})
- async function copy(){try{localStorage.setItem(pendingKey,id);await navigator.clipboard.writeText(prompt);setStatus('Copied. Open ChatGPT, paste the prompt and start Voice.')}catch{setStatus('Select and copy the prompt manually.')}}
+ async function copy(){try{localStorage.setItem(pendingKey,id);await navigator.clipboard.writeText(prompt);markHandoff();setStatus('Copied. Open ChatGPT, paste the prompt and start Voice.')}catch{setStatus('Select and copy the prompt manually.')}}
  async function sharePrompt(){
-  try{localStorage.setItem(pendingKey,id);await navigator.share({title:'Mandarin tutor practice',text:prompt});setStatus('Prompt shared. Start a conversation in ChatGPT if selected.')}
+  try{localStorage.setItem(pendingKey,id);await navigator.share({title:'Mandarin tutor practice',text:prompt});markHandoff();setStatus('Prompt shared. Start a conversation in ChatGPT if selected.')}
   catch(e){if(!(e instanceof DOMException&&e.name==='AbortError'))setStatus('Sharing unavailable. Copy the prompt and open ChatGPT instead.')}
  }
  async function pasteSummary(){
@@ -52,6 +57,40 @@ export function ChatGPTTutor({profile,known,review}:{profile:string;known:string
   catch{setStatus('In the same ChatGPT conversation, say: Finish and return my JSON session summary.')}
  }
  function inspect(value=raw){try{const x=parse(value,id);if(history.some(s=>s.sessionId===x.sessionId))throw Error('Session already saved.');setPreview(x);setStatus('Review the summary before saving.')}catch(e){setPreview(null);setStatus(e instanceof Error?e.message:'Invalid summary.')}}
- function save(){if(!preview||history.some(s=>s.sessionId===preview.sessionId))return;const next=[preview,...history].slice(0,100);try{localStorage.setItem(key,JSON.stringify(next));setHistory(next);setPreview(null);setRaw('');setStatus('Session saved locally.');setId(newId())}catch{setStatus('Could not save on this device.')}}
- return <section className="lab-card"><small className="lab-kicker">NO EXTRA API FEES</small><h2>Practise with ChatGPT</h2><p>Uses your existing ChatGPT access. Internet required. ChatGPT uses its own voice; available recordings play here first; new words can use an installed offline Android voice, if available. Device voice quality may differ from CosyVoice.</p><label>Topic <select value={topic} onChange={e=>setTopic(e.target.value)}>{topics.map(t=><option key={t}>{t}</option>)}</select></label><label>Level <select value={level} onChange={e=>setLevel(e.target.value)}>{['Beginner','Elementary','Intermediate'].map(t=><option key={t}>{t}</option>)}</select></label><label><input type="checkbox" checked={share} onChange={e=>setShare(e.target.checked)}/> Include local learning progress in prompt</label><textarea aria-label="Tutor prompt" readOnly rows={8} value={prompt} style={{width:'100%'}}/><div className="lab-actions"><button onClick={()=>void copy()}>Copy tutor prompt</button><a href="https://chatgpt.com/" target="_blank" rel="noopener noreferrer">Open ChatGPT</a>{typeof navigator.share==='function'&&<button onClick={()=>void sharePrompt()}>Share prompt…</button>}</div><p>Paste the prompt into ChatGPT, then start Voice. At the end, ask for the session summary in the same conversation.</p><button onClick={()=>void copyFinish()}>Copy finish request</button><h3>Import session feedback</h3><textarea aria-label="Session JSON" rows={5} value={raw} onChange={e=>{setRaw(e.target.value);setPreview(null)}} style={{width:'100%'}}/><div className="lab-actions"><button onClick={()=>void pasteSummary()}>Paste and review</button><button onClick={()=>inspect()}>Review pasted text</button></div>{preview&&<div><p>{preview.vocabulary.length} vocabulary items</p>{preview.vocabulary.map((v,i)=><p key={i}>{v.hanzi} · {v.pinyin} · {v.english}</p>)}{preview.corrections.map((c,i)=><p key={i}>{c}</p>)}<button onClick={save}>Save session</button></div>}<p role="status">{status}</p><h3>Personalised revision</h3><p>{words.length} imported words · {queue.length} due · self-rated recall</p>{current?<div className="lab-skill"><p>Say the Mandarin for:</p><h3>{current[1].english}</h3>{revealed===current[0]?<><p className="lab-hanzi" lang="zh-Hans">{current[1].hanzi}</p><p className="lab-pinyin">{current[1].pinyin}</p><TutorAudio text={current[1].hanzi}/><div className="lab-actions"><button onClick={()=>rate(false)}>Again · 1 min</button><button onClick={()=>rate(true)}>Got it</button></div></>:<button onClick={()=>setRevealed(current[0])}>Reveal answer</button>}</div>:<p>{words.length?'All caught up. Come back when a review is due.':'Import tutor feedback to create your own revision deck.'}</p>}<h3>Recent corrections to practise</h3>{Array.from(new Set(history.flatMap(s=>s.corrections))).slice(0,10).map(c=><p key={c}>{c}</p>)}<h3>Saved sessions ({history.length})</h3>{history.map(s=><details key={s.sessionId}><summary>{s.vocabulary.length} words · {s.corrections.length} corrections</summary>{s.vocabulary.map((v,i)=><div key={i}><p>{v.hanzi} · {v.pinyin} · {v.english}</p><TutorAudio text={v.hanzi}/></div>)}{s.corrections.map((c,i)=><p key={i}>{c}</p>)}</details>)}</section>
+ function save(){if(!preview||history.some(s=>s.sessionId===preview.sessionId))return;const next=[preview,...history].slice(0,100);try{localStorage.setItem(key,JSON.stringify(next));setHistory(next);setPreview(null);setRaw('');setStatus('Session saved locally.');setId(newId());setTab('review');try{localStorage.removeItem(key+':awaiting')}catch{}}catch{setStatus('Could not save on this device.')}}
+ return <section className="lab-card">
+ <small className="lab-kicker">CHATGPT · NO EXTRA API FEES</small>
+ <h2>Your Mandarin tutor</h2>
+ <p>{history.length} saved sessions · {words.length} words · {queue.length} due for review</p>
+ <nav className="lab-actions" aria-label="Tutor activities">
+  {([['practice','1. Practise'],['import','2. Import'],['review','3. Revise']] as const).map(([id,label])=><button key={id} aria-pressed={tab===id} onClick={()=>setTab(id)}>{label}</button>)}
+ </nav>
+ {tab==='practice'&&<>
+  <h3>Choose today's conversation</h3>
+  <p>Internet and ChatGPT access required. Live conversation uses ChatGPT's own voice.</p>
+  <label>Topic <select value={topic} onChange={e=>setTopic(e.target.value)}>{topics.map(t=><option key={t}>{t}</option>)}</select></label>
+  <label>Level <select value={level} onChange={e=>setLevel(e.target.value)}>{levels.map(t=><option key={t}>{t}</option>)}</select></label>
+  <label><input type="checkbox" checked={share} onChange={e=>setShare(e.target.checked)}/> Include local learning progress in prompt</label>
+  <details><summary>Preview or manually copy tutor instructions</summary><textarea aria-label="Tutor prompt" readOnly rows={8} value={prompt} style={{width:'100%'}}/></details>
+  <div className="lab-actions"><button onClick={()=>void copy()}>Copy tutor prompt</button>{typeof navigator.share==='function'&&<button onClick={()=>void sharePrompt()}>Share prompt…</button>}</div>
+  <a href="https://chatgpt.com/" target="_blank" rel="noopener noreferrer" onClick={markHandoff}>Open ChatGPT</a>
+  <p>Paste the copied instructions in a new ChatGPT conversation and start Voice.</p>
+ </>}
+ {tab==='import'&&<>
+  <h3>Return from your lesson</h3>
+  <p>In the same ChatGPT conversation, ask for your JSON summary. Copy the summary, then come back here.</p>
+  <div className="lab-actions"><button onClick={()=>void copyFinish()}>Copy finish request</button><a href="https://chatgpt.com/" target="_blank" rel="noopener noreferrer">Open ChatGPT</a></div>
+  <textarea aria-label="Session JSON" placeholder="Paste your session summary here" rows={5} value={raw} onChange={e=>{setRaw(e.target.value);setPreview(null)}} style={{width:'100%'}}/>
+  <div className="lab-actions"><button onClick={()=>void pasteSummary()}>Paste and review</button><button onClick={()=>inspect()}>Review pasted text</button></div>
+  {preview&&<div><p>{preview.vocabulary.length} vocabulary items · {preview.corrections.length} corrections</p>{preview.vocabulary.map((v,i)=><p key={i}>{v.hanzi} · {v.pinyin} · {v.english}</p>)}{preview.corrections.map((c,i)=><p key={i}>{c}</p>)}<button onClick={save}>Save and revise</button></div>}
+ </>}
+ {tab==='review'&&<>
+  <h3>Personalised revision</h3><p>{queue.length} due · self-rated recall · works offline</p>
+  {current?<div className="lab-skill"><p>Say the Mandarin for:</p><h3>{current[1].english}</h3>{revealed===current[0]?<><p className="lab-hanzi" lang="zh-Hans">{current[1].hanzi}</p><p className="lab-pinyin">{current[1].pinyin}</p><TutorAudio text={current[1].hanzi}/><div className="lab-actions"><button onClick={()=>rate(false)}>Again · 1 min</button><button onClick={()=>rate(true)}>Got it</button></div></>:<button onClick={()=>setRevealed(current[0])}>Reveal answer</button>}</div>:<p>{words.length?'All caught up. Come back when a review is due.':'Import tutor feedback to create your own revision deck.'}</p>}
+  <h3>Recent corrections to practise</h3>{Array.from(new Set(history.flatMap(s=>s.corrections))).slice(0,10).map(c=><p key={c}>{c}</p>)}
+  <details><summary>Saved sessions ({history.length})</summary>{history.map(s=><details key={s.sessionId}><summary>{s.vocabulary.length} words · {s.corrections.length} corrections</summary>{s.vocabulary.map((v,i)=><div key={i}><p>{v.hanzi} · {v.pinyin} · {v.english}</p><TutorAudio text={v.hanzi}/></div>)}{s.corrections.map((c,i)=><p key={i}>{c}</p>)}</details>)}</details>
+  <p>Recordings are preferred. If none exists, an installed offline Android Mandarin voice may be used.</p>
+ </>}
+ {status&&<p role="status">{status}</p>}
+ </section>
 }
