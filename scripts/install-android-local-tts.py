@@ -14,14 +14,22 @@ if not package:
 template = Path("scripts/android-local-tts/LocalMandarinVoicePlugin.java").read_text()
 activity.with_name("LocalMandarinVoicePlugin.java").write_text(template.replace("__PACKAGE__", package.group(1)))
 if "registerPlugin(LocalMandarinVoicePlugin.class)" not in original:
-    pattern = r"public\s+class\s+MainActivity\s+extends\s+BridgeActivity\s*\{\s*\}"
-    replacement = """public class MainActivity extends BridgeActivity {
+    # Capacitor 9 generates an onCreate override with EdgeToEdge setup.
+    # Register before super.onCreate because BridgeActivity creates the bridge there.
+    existing = r"(?m)^([ \t]*)super\.onCreate\(\s*(\w+)\s*\);[ \t]*$"
+    if re.search(r"\bonCreate\s*\(", original):
+        updated, count = re.subn(existing,
+            lambda m: m.group(1) + "registerPlugin(LocalMandarinVoicePlugin.class);\n" + m.group(0),
+            original)
+    else:
+        pattern = r"public\s+class\s+MainActivity\s+extends\s+BridgeActivity\s*\{\s*\}"
+        replacement = """public class MainActivity extends BridgeActivity {
     @Override public void onCreate(android.os.Bundle savedInstanceState) {
         registerPlugin(LocalMandarinVoicePlugin.class);
         super.onCreate(savedInstanceState);
     }
 }"""
-    updated, count = re.subn(pattern, replacement, original)
+        updated, count = re.subn(pattern, replacement, original)
     if count != 1:
         raise SystemExit("Generated MainActivity changed; inspect before modifying")
     activity.write_text(updated)
