@@ -42,3 +42,13 @@ if "android.intent.action.TTS_SERVICE" not in xml:
     else:
         xml = xml.replace("</manifest>", "    <queries>" + query + "</queries>\n</manifest>", 1)
     manifest.write_text(xml)
+
+# Android 11+ package visibility for the native speech recognition service.
+xml = manifest.read_text()
+if "android.speech.RecognitionService" not in xml:
+    query = '<intent><action android:name="android.speech.RecognitionService" /></intent>'
+    if "</queries>" in xml:
+        xml = xml.replace("</queries>", query + "\n</queries>", 1)
+    else:
+        xml = xml.replace("</manifest>", "    <queries>" + query + "</queries>\n</manifest>", 1)
+    manifest.write_text(xml)
