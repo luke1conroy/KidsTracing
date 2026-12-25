@@ -337,4 +337,287 @@ export const adultVocabulary:readonly MandarinEntry[]=[...mandarin,...[
     "english": "intersection",
     "theme": "Directions"
   }
+],...[
+  {
+    "word": "起床",
+    "pinyin": "qǐchuáng",
+    "english": "get up",
+    "theme": "Daily routines"
+  },
+  {
+    "word": "刷牙",
+    "pinyin": "shuā yá",
+    "english": "brush your teeth",
+    "theme": "Daily routines"
+  },
+  {
+    "word": "洗脸",
+    "pinyin": "xǐ liǎn",
+    "english": "wash your face",
+    "theme": "Daily routines"
+  },
+  {
+    "word": "穿衣服",
+    "pinyin": "chuān yīfu",
+    "english": "get dressed",
+    "theme": "Daily routines"
+  },
+  {
+    "word": "睡觉",
+    "pinyin": "shuìjiào",
+    "english": "go to sleep",
+    "theme": "Daily routines"
+  },
+  {
+    "word": "出门",
+    "pinyin": "chūmén",
+    "english": "leave home",
+    "theme": "Daily routines"
+  },
+  {
+    "word": "上班",
+    "pinyin": "shàngbān",
+    "english": "go to work",
+    "theme": "Daily routines"
+  },
+  {
+    "word": "下班",
+    "pinyin": "xiàbān",
+    "english": "finish work",
+    "theme": "Daily routines"
+  },
+  {
+    "word": "轮到你了",
+    "pinyin": "lúndào nǐ le",
+    "english": "it's your turn",
+    "theme": "Family activities"
+  },
+  {
+    "word": "一起玩",
+    "pinyin": "yìqǐ wán",
+    "english": "play together",
+    "theme": "Family activities"
+  },
+  {
+    "word": "踢足球",
+    "pinyin": "tī zúqiú",
+    "english": "play football",
+    "theme": "Family activities"
+  },
+  {
+    "word": "讲故事",
+    "pinyin": "jiǎng gùshi",
+    "english": "tell a story",
+    "theme": "Family activities"
+  },
+  {
+    "word": "慢慢来",
+    "pinyin": "mànmàn lái",
+    "english": "take your time",
+    "theme": "Family activities"
+  },
+  {
+    "word": "小心一点",
+    "pinyin": "xiǎoxīn yìdiǎn",
+    "english": "be a little careful",
+    "theme": "Family activities"
+  },
+  {
+    "word": "做得很好",
+    "pinyin": "zuò de hěn hǎo",
+    "english": "well done",
+    "theme": "Family activities"
+  },
+  {
+    "word": "再试一次",
+    "pinyin": "zài shì yí cì",
+    "english": "try one more time",
+    "theme": "Family activities"
+  },
+  {
+    "word": "早饭",
+    "pinyin": "zǎofàn",
+    "english": "breakfast",
+    "theme": "Food and drink"
+  },
+  {
+    "word": "午饭",
+    "pinyin": "wǔfàn",
+    "english": "lunch",
+    "theme": "Food and drink"
+  },
+  {
+    "word": "晚饭",
+    "pinyin": "wǎnfàn",
+    "english": "dinner",
+    "theme": "Food and drink"
+  },
+  {
+    "word": "花生",
+    "pinyin": "huāshēng",
+    "english": "peanut",
+    "theme": "Food and drink"
+  },
+  {
+    "word": "过敏",
+    "pinyin": "guòmǐn",
+    "english": "be allergic",
+    "theme": "Food and drink"
+  },
+  {
+    "word": "配料",
+    "pinyin": "pèiliào",
+    "english": "ingredients",
+    "theme": "Food and drink"
+  },
+  {
+    "word": "菜单",
+    "pinyin": "càidān",
+    "english": "menu",
+    "theme": "Food and drink"
+  },
+  {
+    "word": "单程票",
+    "pinyin": "dānchéngpiào",
+    "english": "one-way ticket",
+    "theme": "Transport"
+  },
+  {
+    "word": "往返票",
+    "pinyin": "wǎngfǎnpiào",
+    "english": "return ticket",
+    "theme": "Transport"
+  },
+  {
+    "word": "出发",
+    "pinyin": "chūfā",
+    "english": "depart",
+    "theme": "Transport"
+  },
+  {
+    "word": "到达",
+    "pinyin": "dàodá",
+    "english": "arrive",
+    "theme": "Transport"
+  },
+  {
+    "word": "行李",
+    "pinyin": "xíngli",
+    "english": "luggage",
+    "theme": "Transport"
+  },
+  {
+    "word": "登机口",
+    "pinyin": "dēngjīkǒu",
+    "english": "boarding gate",
+    "theme": "Transport"
+  },
+  {
+    "word": "换乘",
+    "pinyin": "huànchéng",
+    "english": "transfer",
+    "theme": "Transport"
+  },
+  {
+    "word": "晚点",
+    "pinyin": "wǎndiǎn",
+    "english": "be delayed",
+    "theme": "Transport"
+  },
+  {
+    "word": "退货",
+    "pinyin": "tuìhuò",
+    "english": "return goods",
+    "theme": "Shopping"
+  },
+  {
+    "word": "换货",
+    "pinyin": "huànhuò",
+    "english": "exchange goods",
+    "theme": "Shopping"
+  },
+  {
+    "word": "小票",
+    "pinyin": "xiǎopiào",
+    "english": "receipt",
+    "theme": "Shopping"
+  },
+  {
+    "word": "试穿",
+    "pinyin": "shìchuān",
+    "english": "try on clothes",
+    "theme": "Shopping"
+  },
+  {
+    "word": "尺码",
+    "pinyin": "chǐmǎ",
+    "english": "clothing size",
+    "theme": "Shopping"
+  },
+  {
+    "word": "打折",
+    "pinyin": "dǎzhé",
+    "english": "be discounted",
+    "theme": "Shopping"
+  },
+  {
+    "word": "付款",
+    "pinyin": "fùkuǎn",
+    "english": "make a payment",
+    "theme": "Shopping"
+  },
+  {
+    "word": "刷卡",
+    "pinyin": "shuā kǎ",
+    "english": "pay by card",
+    "theme": "Shopping"
+  },
+  {
+    "word": "好久不见",
+    "pinyin": "hǎojiǔ bú jiàn",
+    "english": "long time no see",
+    "theme": "Social conversations"
+  },
+  {
+    "word": "最近怎么样",
+    "pinyin": "zuìjìn zěnmeyàng",
+    "english": "how have you been lately",
+    "theme": "Social conversations"
+  },
+  {
+    "word": "有空吗",
+    "pinyin": "yǒu kòng ma",
+    "english": "are you free",
+    "theme": "Social conversations"
+  },
+  {
+    "word": "改天",
+    "pinyin": "gǎitiān",
+    "english": "another day",
+    "theme": "Social conversations"
+  },
+  {
+    "word": "没问题",
+    "pinyin": "méi wèntí",
+    "english": "no problem",
+    "theme": "Social conversations"
+  },
+  {
+    "word": "我同意",
+    "pinyin": "wǒ tóngyì",
+    "english": "I agree",
+    "theme": "Social conversations"
+  },
+  {
+    "word": "我觉得",
+    "pinyin": "wǒ juéde",
+    "english": "I think",
+    "theme": "Social conversations"
+  },
+  {
+    "word": "因为",
+    "pinyin": "yīnwèi",
+    "english": "because",
+    "theme": "Social conversations"
+  }
 ]]
