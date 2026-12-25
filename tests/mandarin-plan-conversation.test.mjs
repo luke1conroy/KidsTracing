@@ -2,10 +2,12 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import {createPlanRequest,collectPlanTurn,parseTutorTurn} from '../src/mandarin-plan-conversation.ts'
 const turn={mandarin:'你想喝什么？',pinyin:'Nǐ xiǎng hē shénme?',english:'What would you like to drink?',correction:''}
-const connection={sharing:true,models:['available-model']}
+const connection={sharing:true,models:['available-model','higher-model'],instantModels:['available-model']}
 test('requires granted plan permission and discovered model; never builds stored requests',()=>{
  assert.throws(()=>createPlanRequest({...connection,sharing:false},'available-model','Lesson',[],'Hello'),/permission/)
  assert.throws(()=>createPlanRequest(connection,'unknown','Lesson',[],'Hello'),/available model/)
+ assert.throws(()=>createPlanRequest(connection,'higher-model','Lesson',[],'Hello'),/Instant model not verified/)
+ assert.throws(()=>createPlanRequest({sharing:true,models:['available-model']},'available-model','Lesson',[],'Hello'),/Instant model not verified/)
  const req=createPlanRequest(connection,'available-model','Ordering food',[],'Hello')
  assert.equal(req.store,false)
  assert.equal(req.stream,true)
