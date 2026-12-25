@@ -21,6 +21,14 @@ export const sentences = [
  {english:'I like this.',pinyin:'Wǒ xǐhuan zhège.',tokens:['我','喜欢','这个'],tokenPinyin:["wǒ","xǐhuan","zhège"],pattern:'Subject + 喜欢 + object',patternLabel:'Subject + 喜欢 (xǐhuan) + object'},
  {english:'I do not understand.',pinyin:'Wǒ tīng bu dǒng.',tokens:['我','听','不','懂'],tokenPinyin:["wǒ","tīng","bu","dǒng"],pattern:'Verb + 不 + result',patternLabel:'Verb + 不 (bu) + result'},
  {english:'Please speak a little more slowly.',pinyin:'Qǐng shuō màn yìdiǎn.',tokens:['请','说','慢','一点'],tokenPinyin:["qǐng","shuō","màn","yìdiǎn"],pattern:'请 + request',patternLabel:'请 (qǐng) + request'},
+ {"english":"I went to the supermarket yesterday.","pinyin":"Wǒ zuótiān qù le chāoshì.","tokens":["我","昨天","去","了","超市"],"tokenPinyin":["wǒ","zuótiān","qù","le","chāoshì"],"pattern":"Time + completed action + 了","patternLabel":"Time + completed action + 了 (le)"},
+ {"english":"I will go to work tomorrow.","pinyin":"Wǒ míngtiān yào shàngbān.","tokens":["我","明天","要","上班"],"tokenPinyin":["wǒ","míngtiān","yào","shàngbān"],"pattern":"Time + 要 + action","patternLabel":"Time + 要 (yào) + action"},
+ {"english":"This one is cheaper than that one.","pinyin":"Zhège bǐ nàge piányi.","tokens":["这个","比","那个","便宜"],"tokenPinyin":["zhège","bǐ","nàge","piányi"],"pattern":"A + 比 + B + adjective","patternLabel":"A + 比 (bǐ) + B + adjective"},
+ {"english":"I am learning Chinese because it is interesting.","pinyin":"Wǒ xué Zhōngwén, yīnwèi hěn yǒuyìsi.","tokens":["我","学","中文","因为","很","有意思"],"tokenPinyin":["wǒ","xué","Zhōngwén","yīnwèi","hěn","yǒuyìsi"],"pattern":"Statement + 因为 + reason","patternLabel":"Statement + 因为 (yīnwèi) + reason"},
+ {"english":"Can you help me?","pinyin":"Nǐ néng bāng wǒ ma?","tokens":["你","能","帮","我","吗"],"tokenPinyin":["nǐ","néng","bāng","wǒ","ma"],"pattern":"能 + verb + 吗","patternLabel":"能 (néng) + verb + 吗 (ma)"},
+ {"english":"I have never been to Beijing.","pinyin":"Wǒ méi qù guo Běijīng.","tokens":["我","没","去","过","北京"],"tokenPinyin":["wǒ","méi","qù","guo","Běijīng"],"pattern":"没 + verb + 过","patternLabel":"没 (méi) + verb + 过 (guo)"},
+ {"english":"Let's go together.","pinyin":"Wǒmen yìqǐ qù ba.","tokens":["我们","一起","去","吧"],"tokenPinyin":["wǒmen","yìqǐ","qù","ba"],"pattern":"一起 + action + 吧","patternLabel":"一起 (yìqǐ) + action + 吧 (ba)"},
+ {"english":"Please wait a moment.","pinyin":"Qǐng děng yíxià.","tokens":["请","等","一下"],"tokenPinyin":["qǐng","děng","yíxià"],"pattern":"请 + verb + 一下","patternLabel":"请 (qǐng) + verb + 一下 (yíxià)"},
 ] as const
 
 export function sentenceMatches(expected:readonly string[],actual:readonly string[]):boolean{

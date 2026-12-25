@@ -457,4 +457,379 @@ export const scenarios=[
       }
     ]
   }
+,
+
+  {
+    "title": "Morning routine",
+    "turns": [
+      {
+        "prompt": "你起床了吗？",
+        "pinyin": "Nǐ qǐchuáng le ma?",
+        "meaning": "Are you up yet?",
+        "reply": "I'm getting up now.",
+        "choices": [
+          "我现在起床。",
+          "我要睡觉。",
+          "我在学校。"
+        ],
+        "choicePinyin": [
+          "Wǒ xiànzài qǐchuáng.",
+          "Wǒ yào shuìjiào.",
+          "Wǒ zài xuéxiào."
+        ],
+        "correct": 0,
+        "replyPinyin": "Wǒ xiànzài qǐchuáng.",
+        "note": "现在 (xiànzài) means now."
+      },
+      {
+        "prompt": "你刷牙了吗？",
+        "pinyin": "Nǐ shuā yá le ma?",
+        "meaning": "Have you brushed your teeth?",
+        "reply": "Not yet, I'll brush them now.",
+        "choices": [
+          "我吃过了。",
+          "还没有，我现在去刷。",
+          "我不渴。"
+        ],
+        "choicePinyin": [
+          "Wǒ chī guo le.",
+          "Hái méiyǒu, wǒ xiànzài qù shuā.",
+          "Wǒ bù kě."
+        ],
+        "correct": 1,
+        "replyPinyin": "Hái méiyǒu, wǒ xiànzài qù shuā.",
+        "note": "刷牙 (shuā yá) means brush your teeth."
+      },
+      {
+        "prompt": "早饭想吃什么？",
+        "pinyin": "Zǎofàn xiǎng chī shénme?",
+        "meaning": "What would you like for breakfast?",
+        "reply": "I'd like eggs.",
+        "choices": [
+          "我要出门。",
+          "我很累。",
+          "我想吃鸡蛋。"
+        ],
+        "choicePinyin": [
+          "Wǒ yào chūmén.",
+          "Wǒ hěn lèi.",
+          "Wǒ xiǎng chī jīdàn."
+        ],
+        "correct": 2,
+        "replyPinyin": "Wǒ xiǎng chī jīdàn.",
+        "note": "早饭 (zǎofàn) means breakfast."
+      }
+    ]
+  },
+  {
+    "title": "Playing with children",
+    "turns": [
+      {
+        "prompt": "我们玩什么？",
+        "pinyin": "Wǒmen wán shénme?",
+        "meaning": "What shall we play?",
+        "reply": "Let's play football.",
+        "choices": [
+          "我想买苹果。",
+          "我们踢足球吧。",
+          "我在上班。"
+        ],
+        "choicePinyin": [
+          "Wǒ xiǎng mǎi píngguǒ.",
+          "Wǒmen tī zúqiú ba.",
+          "Wǒ zài shàngbān."
+        ],
+        "correct": 1,
+        "replyPinyin": "Wǒmen tī zúqiú ba.",
+        "note": "吧 (ba) softens a suggestion."
+      },
+      {
+        "prompt": "现在轮到谁了？",
+        "pinyin": "Xiànzài lúndào shéi le?",
+        "meaning": "Whose turn is it now?",
+        "reply": "It's your turn.",
+        "choices": [
+          "轮到你了。",
+          "我不知道路。",
+          "今天很冷。"
+        ],
+        "choicePinyin": [
+          "Lúndào nǐ le.",
+          "Wǒ bù zhīdào lù.",
+          "Jīntiān hěn lěng."
+        ],
+        "correct": 0,
+        "replyPinyin": "Lúndào nǐ le.",
+        "note": "轮到 (lúndào) means it is someone's turn."
+      },
+      {
+        "prompt": "我们再玩一次好吗？",
+        "pinyin": "Wǒmen zài wán yí cì hǎo ma?",
+        "meaning": "Shall we play one more time?",
+        "reply": "Okay, one more time.",
+        "choices": [
+          "我不喝茶。",
+          "我去买票。",
+          "好，再玩一次。"
+        ],
+        "choicePinyin": [
+          "Wǒ bù hē chá.",
+          "Wǒ qù mǎi piào.",
+          "Hǎo, zài wán yí cì."
+        ],
+        "correct": 2,
+        "replyPinyin": "Hǎo, zài wán yí cì.",
+        "note": "一次 (yí cì) means once."
+      }
+    ]
+  },
+  {
+    "title": "Visiting relatives",
+    "turns": [
+      {
+        "prompt": "你们来了！快进来。",
+        "pinyin": "Nǐmen lái le! Kuài jìnlái.",
+        "meaning": "You're here! Come in.",
+        "reply": "Hello, it's been a long time.",
+        "choices": [
+          "多少钱？",
+          "我不认识路。",
+          "你好，好久不见。"
+        ],
+        "choicePinyin": [
+          "Duōshao qián?",
+          "Wǒ bú rènshi lù.",
+          "Nǐ hǎo, hǎojiǔ bú jiàn."
+        ],
+        "correct": 2,
+        "replyPinyin": "Nǐ hǎo, hǎojiǔ bú jiàn.",
+        "note": "好久不见 (hǎojiǔ bú jiàn) means long time no see."
+      },
+      {
+        "prompt": "要不要喝点茶？",
+        "pinyin": "Yào bu yào hē diǎn chá?",
+        "meaning": "Would you like some tea?",
+        "reply": "Yes, thank you.",
+        "choices": [
+          "好，谢谢。",
+          "我去火车站。",
+          "明天上班。"
+        ],
+        "choicePinyin": [
+          "Hǎo, xièxie.",
+          "Wǒ qù huǒchēzhàn.",
+          "Míngtiān shàngbān."
+        ],
+        "correct": 0,
+        "replyPinyin": "Hǎo, xièxie.",
+        "note": "要不要 is a natural way to offer something."
+      },
+      {
+        "prompt": "最近怎么样？",
+        "pinyin": "Zuìjìn zěnmeyàng?",
+        "meaning": "How have you been lately?",
+        "reply": "Pretty good, how about you?",
+        "choices": [
+          "我想买票。",
+          "挺好的，你呢？",
+          "我没有零钱。"
+        ],
+        "choicePinyin": [
+          "Wǒ xiǎng mǎi piào.",
+          "Tǐng hǎo de, nǐ ne?",
+          "Wǒ méiyǒu língqián."
+        ],
+        "correct": 1,
+        "replyPinyin": "Tǐng hǎo de, nǐ ne?",
+        "note": "挺 (tǐng) means quite or pretty."
+      }
+    ]
+  },
+  {
+    "title": "Food ingredients",
+    "turns": [
+      {
+        "prompt": "您想点什么？",
+        "pinyin": "Nín xiǎng diǎn shénme?",
+        "meaning": "What would you like to order?",
+        "reply": "Does this dish contain peanuts?",
+        "choices": [
+          "这道菜里有花生吗？",
+          "我想去公园。",
+          "我今天不上班。"
+        ],
+        "choicePinyin": [
+          "Zhè dào cài li yǒu huāshēng ma?",
+          "Wǒ xiǎng qù gōngyuán.",
+          "Wǒ jīntiān bú shàngbān."
+        ],
+        "correct": 0,
+        "replyPinyin": "Zhè dào cài li yǒu huāshēng ma?",
+        "note": "道 (dào) is a measure word for dishes."
+      },
+      {
+        "prompt": "有，您对花生过敏吗？",
+        "pinyin": "Yǒu, nín duì huāshēng guòmǐn ma?",
+        "meaning": "Yes. Are you allergic to peanuts?",
+        "reply": "Yes, I am allergic to peanuts.",
+        "choices": [
+          "我喜欢这个颜色。",
+          "对，我对花生过敏。",
+          "我想坐地铁。"
+        ],
+        "choicePinyin": [
+          "Wǒ xǐhuan zhège yánsè.",
+          "Duì, wǒ duì huāshēng guòmǐn.",
+          "Wǒ xiǎng zuò dìtiě."
+        ],
+        "correct": 1,
+        "replyPinyin": "Duì, wǒ duì huāshēng guòmǐn.",
+        "note": "对……过敏 (duì ... guòmǐn) means allergic to."
+      },
+      {
+        "prompt": "那您看看别的菜吧。",
+        "pinyin": "Nà nín kànkan bié de cài ba.",
+        "meaning": "Then have a look at another dish.",
+        "reply": "Could you confirm that this one has no peanuts?",
+        "choices": [
+          "现在几点？",
+          "我叫李明。",
+          "能确认这道菜没有花生吗？"
+        ],
+        "choicePinyin": [
+          "Xiànzài jǐ diǎn?",
+          "Wǒ jiào Lǐ Míng.",
+          "Néng quèrèn zhè dào cài méiyǒu huāshēng ma?"
+        ],
+        "correct": 2,
+        "replyPinyin": "Néng quèrèn zhè dào cài méiyǒu huāshēng ma?",
+        "note": "确认 (quèrèn) means confirm. In real life also ask about cross-contact."
+      }
+    ]
+  },
+  {
+    "title": "Buying train tickets",
+    "turns": [
+      {
+        "prompt": "您要去哪儿？",
+        "pinyin": "Nín yào qù nǎr?",
+        "meaning": "Where would you like to go?",
+        "reply": "I'd like to go to Beijing.",
+        "choices": [
+          "我想吃面条。",
+          "我要去北京。",
+          "我要买衣服。"
+        ],
+        "choicePinyin": [
+          "Wǒ xiǎng chī miàntiáo.",
+          "Wǒ yào qù Běijīng.",
+          "Wǒ yào mǎi yīfu."
+        ],
+        "correct": 1,
+        "replyPinyin": "Wǒ yào qù Běijīng.",
+        "note": "您 (nín) is a polite form of you."
+      },
+      {
+        "prompt": "要单程票还是往返票？",
+        "pinyin": "Yào dānchéngpiào háishi wǎngfǎnpiào?",
+        "meaning": "One-way or return ticket?",
+        "reply": "A return ticket, please.",
+        "choices": [
+          "我要一杯水。",
+          "我不认识他。",
+          "我要往返票。"
+        ],
+        "choicePinyin": [
+          "Wǒ yào yì bēi shuǐ.",
+          "Wǒ bú rènshi tā.",
+          "Wǒ yào wǎngfǎnpiào."
+        ],
+        "correct": 2,
+        "replyPinyin": "Wǒ yào wǎngfǎnpiào.",
+        "note": "还是 (háishi) gives alternatives in a question."
+      },
+      {
+        "prompt": "您想几点出发？",
+        "pinyin": "Nín xiǎng jǐ diǎn chūfā?",
+        "meaning": "What time would you like to depart?",
+        "reply": "Around nine in the morning.",
+        "choices": [
+          "早上九点左右。",
+          "星期五见。",
+          "我在家。"
+        ],
+        "choicePinyin": [
+          "Zǎoshang jiǔ diǎn zuǒyòu.",
+          "Xīngqīwǔ jiàn.",
+          "Wǒ zài jiā."
+        ],
+        "correct": 0,
+        "replyPinyin": "Zǎoshang jiǔ diǎn zuǒyòu.",
+        "note": "左右 (zuǒyòu) after a time means approximately."
+      }
+    ]
+  },
+  {
+    "title": "Returning an item",
+    "turns": [
+      {
+        "prompt": "您好，需要帮忙吗？",
+        "pinyin": "Nín hǎo, xūyào bāngmáng ma?",
+        "meaning": "Hello, do you need help?",
+        "reply": "I'd like to return this item of clothing.",
+        "choices": [
+          "我想喝牛奶。",
+          "我在做饭。",
+          "我想退这件衣服。"
+        ],
+        "choicePinyin": [
+          "Wǒ xiǎng hē niúnǎi.",
+          "Wǒ zài zuòfàn.",
+          "Wǒ xiǎng tuì zhè jiàn yīfu."
+        ],
+        "correct": 2,
+        "replyPinyin": "Wǒ xiǎng tuì zhè jiàn yīfu.",
+        "note": "退 (tuì) means return in a shopping context."
+      },
+      {
+        "prompt": "为什么要退呢？",
+        "pinyin": "Wèishénme yào tuì ne?",
+        "meaning": "Why would you like to return it?",
+        "reply": "It's too small.",
+        "choices": [
+          "太小了。",
+          "太热了。",
+          "我在学校。"
+        ],
+        "choicePinyin": [
+          "Tài xiǎo le.",
+          "Tài rè le.",
+          "Wǒ zài xuéxiào."
+        ],
+        "correct": 0,
+        "replyPinyin": "Tài xiǎo le.",
+        "note": "太……了 (tài ... le) expresses too much of something."
+      },
+      {
+        "prompt": "您有小票吗？",
+        "pinyin": "Nín yǒu xiǎopiào ma?",
+        "meaning": "Do you have the receipt?",
+        "reply": "Yes, here it is.",
+        "choices": [
+          "我不会游泳。",
+          "有，在这里。",
+          "我想去公园。"
+        ],
+        "choicePinyin": [
+          "Wǒ bú huì yóuyǒng.",
+          "Yǒu, zài zhèlǐ.",
+          "Wǒ xiǎng qù gōngyuán."
+        ],
+        "correct": 1,
+        "replyPinyin": "Yǒu, zài zhèlǐ.",
+        "note": "小票 (xiǎopiào) is a shop receipt."
+      }
+    ]
+  }
+
 ] as const
