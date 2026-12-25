@@ -1,4 +1,5 @@
 import {useEffect,useState} from 'react'
+import {PlanSignIn} from './mandarin-plan-sign-in'
 import {TutorAudio} from './mandarin-tutor-audio'
 import {tutorTopics,tutorLevels,tutorDurations,lessonInstructions} from './mandarin-tutor-curriculum'
 import {readLesson,topicProgress,difficultyRecommendation,progressionTargets,type LessonContext} from './mandarin-tutor-progress'
@@ -69,6 +70,7 @@ export function ChatGPTTutor({profile,known,review}:{profile:string;known:string
  return <section className="lab-card">
  <small className="lab-kicker">CHATGPT · NO EXTRA API FEES</small>
  <h2>Your Mandarin tutor</h2>
+ <PlanSignIn/>
  <p>{history.length} saved sessions · {words.length} words · {queue.length} due for review</p>
  <nav className="lab-actions" aria-label="Tutor activities">
   {([['practice','1. Practise'],['import','2. Import'],['review','3. Revise']] as const).map(([id,label])=><button key={id} aria-pressed={tab===id} onClick={()=>setTab(id)}>{label}</button>)}
