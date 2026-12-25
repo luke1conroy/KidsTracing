@@ -163,3 +163,27 @@
 .lab-speaking-mission progress{display:block;height:10px;margin-top:8px}
 .lab-speaking-check{background:#e8f4ec;border:1px solid #c6dfd0;border-radius:16px;padding:14px;margin:16px 0}
 .lab-speaking-check p{font-size:.85rem;margin:0}
+
+/* Tutor-first mobile layout */
+.mandarin-lab .lab-tutor-hero{background:#174e40;color:#fff;border-radius:22px;padding:22px;margin-bottom:16px;box-shadow:0 6px 18px #174e4020}
+.lab-tutor-hero>small{font-size:.72rem;letter-spacing:.12em;color:#c5e0d4;font-weight:700}
+.lab-tutor-hero h2{font-size:clamp(23px,6vw,30px);line-height:1.2;margin:8px 0}
+.lab-tutor-hero p{font-size:.95rem;color:#e3f1e9;margin:8px 0 18px}
+.mandarin-lab .lab-tutor-start{display:block;width:100%;background:#fff;color:#174e40;border:0;font-weight:750;min-height:56px}
+.lab-tutor-links{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin-top:10px}
+.mandarin-lab .lab-tutor-links button{background:#ffffff14;border-color:#ffffff55;color:white;font-size:.88rem;padding:8px}
+.mandarin-lab .lab-conversation{padding:16px;background:transparent;border:0;box-shadow:none}
+.mandarin-lab .lab-conversation .lab-bubble{background:white;border:1px solid #dce8e2;box-shadow:0 4px 16px #17352f08;padding:18px}
+.mandarin-lab .lab-conversation .lab-hanzi{font-size:clamp(26px,8vw,36px);line-height:1.35}
+.mandarin-lab .lab-conversation .lab-pinyin{font-size:clamp(17px,5vw,21px)}
+.lab-tutor-options{margin:12px 0;padding:12px;border:1px solid #dce8e2;border-radius:14px;background:white}
+.lab-tutor-options summary{cursor:pointer;font-size:.9rem;font-weight:700}
+.lab-tutor-options label{display:block;margin-top:12px}
+.lab-tutor-options select{display:block;width:100%;margin-top:5px}
+.mandarin-lab .lab-mic{display:block;width:100%;min-height:58px;background:#174e40;border-color:#174e40;color:white;font-weight:750;margin:12px 0 6px}
+.mandarin-lab .lab-secondary-wide{display:block;width:100%;margin-top:8px}
+.mandarin-lab .lab-conversation .lab-feedback{background:#e5f3ea}
+.mandarin-lab .lab-feedback .lab-primary{display:block;width:100%;margin-top:10px}
+.lab-tutor-note{font-size:.78rem;color:var(--lab-muted);display:block;margin:10px 0}
+.mandarin-lab .lab-tutor-finish{background:white;border:1px solid #dce8e2;border-radius:18px;text-align:center;padding:24px 12px}
+.mandarin-lab .lab-tutor-finish button{width:100%;margin-top:8px}
