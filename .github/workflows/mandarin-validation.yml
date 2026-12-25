@@ -103,29 +103,8 @@ jobs:
           PY
       - name: Install local-only Mandarin speech fallback
         run: python scripts/install-android-local-tts.py
-      - name: Compile native plan authentication and sign-in-only bridge
-        run: |
-          mkdir -p android/app/src/main/java/mandarin/auth
-          for source in scripts/android-plan-auth/*.java; do
-            case "$source" in *Test.java) continue ;; esac
-            cp "$source" android/app/src/main/java/mandarin/auth/
-          done
-          cp scripts/android-plan-auth/android/*.java android/app/src/main/java/mandarin/auth/
-          python - <<'PY'
-          from pathlib import Path
-          p, = Path('android/app/src/main/java').rglob('MainActivity.java')
-          s=p.read_text()
-          marker='registerPlugin(LocalMandarinVoicePlugin.class);'
-          assert s.count(marker)==1
-          p.write_text(s.replace(marker,marker+'\n        registerPlugin(mandarin.auth.MandarinPlanAuthPlugin.class);'))
-          PY
-          cat >> android/app/build.gradle <<'GRADLE'
-          dependencies {
-              implementation platform('com.fasterxml.jackson:jackson-bom:2.20.1')
-              implementation 'com.fasterxml.jackson.core:jackson-databind'
-              implementation 'com.auth0:java-jwt:4.5.0'
-          }
-          GRADLE
+      - name: Install native plan authentication and sign-in-only bridge
+        run: python scripts/install-android-plan-auth.py
       - run: npx cap sync android
       - name: Cache generated Android Gradle dependencies
         uses: actions/cache@v4
