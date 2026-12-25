@@ -51,7 +51,7 @@ export function ChatGPTTutor({profile,known,review}:{profile:string;known:string
  const [raw,setRaw]=useState('')
  const [preview,setPreview]=useState<Summary|null>(null)
  const [status,setStatus]=useState('')
- const prompt='Act as my Mandarin tutor. Level: '+level+'. Topic: '+topic+'. '+lessonInstructions(topic,level,minutes)+' Use natural standard Mandarin, slow speech, simplified characters, tone-marked pinyin and English explanations. Ask one question at a time, wait for my answer, correct grammar and explain tones without claiming precise pronunciation scoring. '+(share?'Known vocabulary: '+known.slice(0,30).join(', ')+'. Review: '+review.slice(0,20).join(', ')+'. Previously missed imported words: '+words.filter(([k])=>ratings[k]&&ratings[k].attempts>ratings[k].correct).slice(0,15).map(([,v])=>v.hanzi).join(', ')+'. Recent corrections: '+history.slice(0,3).flatMap(s=>s.corrections).slice(0,8).join('; ')+'. ':'')+'When I say finish, return only JSON matching this example, with actual vocabulary and corrections: '+JSON.stringify({version:1,sessionId:id,vocabulary:[{hanzi:'你好',pinyin:'nǐ hǎo',english:'hello'}],corrections:['Example correction']})
+ const prompt='Act as my Mandarin tutor using Instant mode only. Keep replies brief and conversational; do not use extended reasoning or switch to higher thinking modes. Level: '+level+'. Topic: '+topic+'. '+lessonInstructions(topic,level,minutes)+' Use natural standard Mandarin, slow speech, simplified characters, tone-marked pinyin and English explanations. Ask one question at a time, wait for my answer, correct grammar and explain tones without claiming precise pronunciation scoring. '+(share?'Known vocabulary: '+known.slice(0,30).join(', ')+'. Review: '+review.slice(0,20).join(', ')+'. Previously missed imported words: '+words.filter(([k])=>ratings[k]&&ratings[k].attempts>ratings[k].correct).slice(0,15).map(([,v])=>v.hanzi).join(', ')+'. Recent corrections: '+history.slice(0,3).flatMap(s=>s.corrections).slice(0,8).join('; ')+'. ':'')+'When I say finish, return only JSON matching this example, with actual vocabulary and corrections: '+JSON.stringify({version:1,sessionId:id,vocabulary:[{hanzi:'你好',pinyin:'nǐ hǎo',english:'hello'}],corrections:['Example correction']})
  async function copy(){try{localStorage.setItem(pendingKey,id);await navigator.clipboard.writeText(prompt);markHandoff();setStatus('Copied. Open ChatGPT, paste the prompt and start Voice.')}catch{setStatus('Select and copy the prompt manually.')}}
  async function sharePrompt(){
   try{localStorage.setItem(pendingKey,id);await navigator.share({title:'Mandarin tutor practice',text:prompt});markHandoff();setStatus('Prompt shared. Start a conversation in ChatGPT if selected.')}
@@ -69,11 +69,12 @@ export function ChatGPTTutor({profile,known,review}:{profile:string;known:string
  function save(){if(!preview||history.some(s=>s.sessionId===preview.sessionId))return;const lesson=readPendingLesson();const next=[{...preview,lesson},...history].slice(0,100);try{localStorage.setItem(key,JSON.stringify(next));setHistory(next);setPreview(null);setRaw('');setStatus('Session saved locally.');setId(newId());setTab('review');try{localStorage.removeItem(key+':awaiting');localStorage.removeItem(key+':lesson')}catch{}}catch{setStatus('Could not save on this device.')}}
  return <section className="lab-card">
  <small className="lab-kicker">CHATGPT · NO EXTRA API FEES</small>
- <h2>Your Mandarin tutor</h2>
- <PlanSignIn/>
+ <h2>Optional ChatGPT practice</h2>
+ <p>Use Instant only. Select Instant in ChatGPT before beginning; this app cannot control the external model or Voice model.</p>
+ <details className="lab-tutor-options"><summary>ChatGPT account help</summary><PlanSignIn/></details>
  <p>{history.length} saved sessions · {words.length} words · {queue.length} due for review</p>
  <nav className="lab-actions" aria-label="Tutor activities">
-  {([['practice','1. Practise'],['import','2. Import'],['review','3. Revise']] as const).map(([id,label])=><button key={id} aria-pressed={tab===id} onClick={()=>setTab(id)}>{label}</button>)}
+  {([['practice','Practice'],['import','Import feedback'],['review','Review']] as const).map(([id,label])=><button key={id} aria-pressed={tab===id} onClick={()=>setTab(id)}>{label}</button>)}
  </nav>
  {tab==='practice'&&<>
   <h3>Choose today's conversation</h3>
@@ -89,7 +90,7 @@ export function ChatGPTTutor({profile,known,review}:{profile:string;known:string
   <details><summary>Preview or manually copy tutor instructions</summary><textarea aria-label="Tutor prompt" readOnly rows={8} value={prompt} style={{width:'100%'}}/></details>
   <div className="lab-actions"><button disabled={!!readPendingLesson()} onClick={()=>void copy()}>Copy tutor prompt</button>{typeof navigator.share==='function'&&<button disabled={!!readPendingLesson()} onClick={()=>void sharePrompt()}>Share prompt…</button>}</div>
   <a href="https://chatgpt.com/" target="_blank" rel="noopener noreferrer" onClick={markHandoff}>Open ChatGPT</a>
-  <p>Paste the copied instructions in a new ChatGPT conversation and start Voice.</p>
+  <p>Paste the instructions in a new Instant chat. Voice uses a separate model, so use text if you require Instant only.</p>
  </>}
  {tab==='import'&&<>
   <h3>Return from your lesson</h3>
