@@ -54,8 +54,15 @@ public final class PlanAuthorization {
         return "https://auth.openai.com/api/accounts/authorize?"+form(p);
     }
     public static final class Exchange {
-        public final String clientId, nonce, body;
-        private Exchange(String clientId,String nonce,String body){this.clientId=clientId;this.nonce=nonce;this.body=body;}
+        public final String clientId, nonce;
+        private String body;
+        private final long deadline;
+        private Exchange(String clientId,String nonce,String body,long deadline){this.clientId=clientId;this.nonce=nonce;this.body=body;this.deadline=deadline;}
+        synchronized String claimBody(){
+            String result=body;body=null;
+            if(result==null||System.nanoTime()>deadline)throw new IllegalStateException("Exchange expired or already used");
+            return result;
+        }
     }
     /** Listener must independently validate the HTTP host and bind only to IPv4 loopback. */
     public synchronized Exchange accept(String callback){
@@ -85,6 +92,6 @@ public final class PlanAuthorization {
         Map<String,String> body=new LinkedHashMap<>();
         body.put("grant_type","authorization_code");body.put("client_id",issued);body.put("code",code);
         body.put("code_verifier",verifier);body.put("redirect_uri",redirect);body.put("resource",RESOURCE);
-        return new Exchange(issued,nonce,form(body));
+        return new Exchange(issued,nonce,form(body),deadline);
     }
 }

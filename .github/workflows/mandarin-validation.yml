@@ -29,10 +29,11 @@ jobs:
           distribution: temurin
           java-version: '21'
       - run: |
-          mkdir -p /tmp/mandarin-auth
-          javac -d /tmp/mandarin-auth scripts/android-plan-auth/*.java
-          java -cp /tmp/mandarin-auth mandarin.auth.PlanAuthorizationTest
-          java -cp /tmp/mandarin-auth mandarin.auth.PlanCallbackListenerTest
+          mvn -B -f scripts/android-plan-auth/pom.xml compile dependency:build-classpath -Dmdep.outputFile=/tmp/mandarin-auth-classpath
+          cp="scripts/android-plan-auth/target/classes:$(cat /tmp/mandarin-auth-classpath)"
+          for test in PlanAuthorizationTest PlanCallbackListenerTest PlanTokenHttpTest PlanTokenValidationTest; do
+            java -cp "$cp" "mandarin.auth.$test"
+          done
   tutor:
     runs-on: ubuntu-latest
     steps:

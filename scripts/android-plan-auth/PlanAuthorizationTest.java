@@ -23,7 +23,8 @@ public final class PlanAuthorizationTest {
         reject(()->a.accept(r.replace("127.0.0.1","localhost")+good));
         reject(()->a.accept(r.replace("12345","12346")+good));
         PlanAuthorization.Exchange e=a.accept(r+good);
-        Map<String,String> body=query(e.body);
+        Map<String,String> body=query(e.claimBody());
+        reject(e::claimBody);
         check(e.clientId.equals("oaiapp_test")&&e.nonce.equals(q.get("nonce")));
         check(body.get("redirect_uri").equals(r)&&body.get("client_id").equals(e.clientId));
         String digest=Base64.getUrlEncoder().withoutPadding().encodeToString(MessageDigest.getInstance("SHA-256").digest(body.get("code_verifier").getBytes(StandardCharsets.US_ASCII)));
