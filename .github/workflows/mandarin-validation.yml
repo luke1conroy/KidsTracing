@@ -103,6 +103,10 @@ jobs:
           PY
       - name: Install local-only Mandarin speech fallback
         run: python scripts/install-android-local-tts.py
+      - name: Compile native credential vault in Android preview
+        run: |
+          mkdir -p android/app/src/main/java/mandarin/auth
+          cp scripts/android-plan-auth/android/PlanCredentialVault.java android/app/src/main/java/mandarin/auth/
       - run: npx cap sync android
       - name: Cache generated Android Gradle dependencies
         uses: actions/cache@v4
