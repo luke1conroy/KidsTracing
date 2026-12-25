@@ -1,4 +1,6 @@
 import {useEffect,useRef,useState} from 'react'
+import {Capacitor,registerPlugin} from '@capacitor/core'
+const nativeSpeech=registerPlugin<{recognize():Promise<{transcript:string}>;stopRecognition():Promise<void>;cancelRecognition():Promise<void>}>('LocalMandarinVoice')
 import {scenarios} from './mandarin-scenarios'
 import {speakLine} from './mandarin-voice'
 import {transcriptMatch} from './mandarin-speech-match'
@@ -41,13 +43,16 @@ export function ConversationDrill({onAnswer,profile='default'}:{onAnswer:()=>voi
  const [feedback,setFeedback]=useState<'wrong'|'unheard'|null>(null)
  const audioContext=useRef<AudioContext|null>(null)
  const stopping=useRef(false)
+ const nativeActive=useRef(0)
+ const nativeSerial=useRef(0)
+ const useNative=Capacitor.getPlatform()==='android'&&Capacitor.isPluginAvailable('LocalMandarinVoice')
  const heard=useRef('')
  function prepareSound(){try{if(typeof AudioContext!=='undefined'){audioContext.current??=new AudioContext();void audioContext.current.resume().catch(()=>{})}}catch{}}
  function ping(correct:boolean){try{const ctx=audioContext.current;if(ctx?.state==='running'){const tone=ctx.createOscillator(),gain=ctx.createGain();tone.frequency.value=correct?880:440;gain.gain.setValueAtTime(.055,ctx.currentTime);gain.gain.exponentialRampToValueAtTime(.001,ctx.currentTime+.18);tone.connect(gain);gain.connect(ctx.destination);tone.start();tone.stop(ctx.currentTime+.2);tone.onended=()=>{tone.disconnect();gain.disconnect()}}}catch{}if(!correct)try{navigator.vibrate?.(60)}catch{}}
  const recognition=useRef<Recognition|null>(null)
  const timer=useRef<ReturnType<typeof setTimeout>|null>(null)
  const SpeechRecognition=speechWindow.SpeechRecognition??speechWindow.webkitSpeechRecognition
- function cancelSpeech(){if(timer.current)clearTimeout(timer.current);timer.current=null;stopping.current=false;const r=recognition.current;recognition.current=null;if(r){r.onresult=null;r.onerror=null;r.onend=null;r.onspeechend=null;try{r.abort()}catch{}}}
+ function cancelSpeech(){if(nativeActive.current){nativeActive.current=0;void nativeSpeech.cancelRecognition().catch(()=>{})}if(timer.current)clearTimeout(timer.current);timer.current=null;stopping.current=false;const r=recognition.current;recognition.current=null;if(r){r.onresult=null;r.onerror=null;r.onend=null;r.onspeechend=null;try{r.abort()}catch{}}}
  function stopListening(message=''){cancelSpeech();setRecognising(false);setChecking(false);if(message){setError(message);setFeedback('unheard');setShowChoices(true);ping(false)}}
  const audio=useRef<AbortController|null>(null)
  const s=scenarios[scenario]
@@ -68,6 +73,13 @@ export function ConversationDrill({onAnswer,profile='default'}:{onAnswer:()=>voi
   else{setFeedback('wrong');setError('');setShowChoices(true);ping(false)}
  }
  function finishSpeech(){
+  if(nativeActive.current){
+   if(stopping.current)return
+   stopping.current=true;setChecking(true)
+   const id=nativeActive.current
+   void nativeSpeech.stopRecognition().catch(()=>{if(nativeActive.current===id)stopListening('Could not finish Android recognition. Try again.')})
+   return
+  }
   const r=recognition.current;if(!r||stopping.current)return
   stopping.current=true;setChecking(true)
   if(timer.current)clearTimeout(timer.current)
@@ -75,12 +87,18 @@ export function ConversationDrill({onAnswer,profile='default'}:{onAnswer:()=>voi
   try{r.stop()}catch{evaluateReply(heard.current)}
  }
  function recognise(){
-  if(!SpeechRecognition||recognition.current||answer!==null)return
+  if((!SpeechRecognition&&!useNative)||recognition.current||nativeActive.current||answer!==null)return
   prepareSound();stop();setError('');setFeedback(null);setTranscript('');setShowChoices(false);heard.current='';stopping.current=false
+  if(useNative){
+   const id=++nativeSerial.current;nativeActive.current=id;setRecognising(true)
+   void nativeSpeech.recognize().then(result=>{if(nativeActive.current!==id)return;nativeActive.current=0;evaluateReply(result.transcript)}).catch(e=>{if(nativeActive.current!==id)return;nativeActive.current=0;stopListening(e instanceof Error?e.message:'Android speech recognition unavailable. Try again.')})
+   return
+  }
+  if(!SpeechRecognition)return
   try{
    const r=new SpeechRecognition();recognition.current=r;r.lang='zh-CN';r.continuous=false;r.interimResults=false
    r.onresult=e=>{if(recognition.current!==r)return;heard.current=e.results[0]?.[0]?.transcript??'';evaluateReply(heard.current)}
-   r.onspeechend=()=>{if(recognition.current===r)finishSpeech()}
+   r.onspeechend=()=>{} // Let the browser finalize its own utterance; avoid an early stop.
    r.onerror=e=>{if(recognition.current!==r)return;const messages:Record<string,string>={'not-allowed':'Microphone permission denied. Check Android app permissions.','service-not-allowed':'Speech service unavailable. Try typing your reply.','network':'Speech service network error. Try again or type your reply.','no-speech':'No speech detected. Try again.','audio-capture':'Microphone unavailable. Check permissions and other apps.'};stopListening(messages[e.error]??('Speech recognition unavailable ('+e.error+'). Try typing your reply.'))}
    r.onend=()=>{if(recognition.current===r)evaluateReply(heard.current)}
    setRecognising(true);timer.current=setTimeout(()=>{if(recognition.current===r)finishSpeech()},15000);r.start()
@@ -94,9 +112,9 @@ export function ConversationDrill({onAnswer,profile='default'}:{onAnswer:()=>voi
  <label className="lab-autoplay"><input type="checkbox" checked={autoPlay} onChange={e=>{setAutoPlay(e.target.checked);if(e.target.checked&&!finished)void listen(q.prompt);else stop()}}/> Automatically speak each turn</label><label className="lab-autoplay"><input type="checkbox" checked={speakFirst} onChange={e=>{setSpeakFirst(e.target.checked);setShowChoices(false)}}/> Speak before revealing choices</label></details>
  {finished?<div className="lab-tutor-finish"><h3>Conversation complete</h3><p>{score} of {s.turns.length} replies correct</p><p>{storageError?"Progress could not be saved.":"Progress saved on this device."}</p><button className="lab-primary" onClick={()=>reset(suggested)}>Next recommended topic</button><button onClick={()=>reset(scenario)}>Repeat conversation</button></div>:<><small>Turn {index+1} of {s.turns.length}</small><progress value={index+1} max={s.turns.length}/>
  <div className="lab-bubble"><small>Mandarin partner</small><p className="lab-pinyin" lang="zh-Latn-pinyin">{q.pinyin}</p><p className="lab-hanzi" lang="zh-Hans">{q.prompt}</p><p>{q.meaning}</p><div className="lab-actions"><button disabled={recognising} onClick={()=>void listen(q.prompt)}>▶ Listen</button><button disabled={recognising} onClick={()=>void listen(q.prompt,true)}>Slow</button></div></div>
- <p className="lab-kicker">YOUR REPLY</p><p>Say: <strong>{q.reply}</strong></p>{answer===null&&SpeechRecognition&&<><button className="lab-mic" disabled={checking} onClick={()=>recognising?finishSpeech():recognise()}>{checking?"Checking answer…":recognising?"Stop & check answer":"Tap to speak"}</button><small className="lab-tutor-note">Microphone recognition may use your device or browser speech service.</small></>}{transcript&&<p role="status">Recognised: {transcript}. {matchesReply(transcript)?"Matches the example reply.":"Different from the example; other valid replies may exist."}</p>}
+ <p className="lab-kicker">YOUR REPLY</p><p>Say: <strong>{q.reply}</strong></p>{answer===null&&(useNative||SpeechRecognition)&&<><button className="lab-mic" disabled={checking} onClick={()=>recognising?finishSpeech():recognise()}>{checking?"Checking answer…":recognising?"Stop & check answer":"Tap to speak"}</button><small className="lab-tutor-note">Speak after the microphone is ready. Recognition may use your Android or browser speech service.</small></>}{transcript&&<p role="status">Recognised: {transcript}. {matchesReply(transcript)?"Matches the example reply.":"Different from the example; other valid replies may exist."}</p>}
  {answer===null&&<form onSubmit={e=>{e.preventDefault();prepareSound();evaluateReply(typed)}}><label>Or type your Mandarin reply<input value={typed} onChange={e=>setTyped(e.target.value)} placeholder="输入中文" lang="zh-Hans"/></label><button disabled={!typed.trim()||recognising}>Check reply</button></form>}
- {feedback&&answer===null&&<div className="lab-bubble lab-feedback" role="alert"><strong>{feedback==='wrong'?'Try again — reply not matched':'Try again — speech not recognised'}</strong><p>Example answer:</p><p className="lab-pinyin">{q.replyPinyin}</p><p lang="zh-Hans">{q.choices[q.correct]}</p><p>{q.reply}</p><button disabled={recognising} onClick={()=>void listen(q.choices[q.correct])}>▶ Hear correct reply</button>{SpeechRecognition&&<button className="lab-primary" disabled={recognising} onClick={recognise}>Try speaking again</button>}</div>}
+ {feedback&&answer===null&&<div className="lab-bubble lab-feedback" role="alert"><strong>{feedback==='wrong'?'Try again — reply not matched':'Try again — speech not recognised'}</strong><p>Example answer:</p><p className="lab-pinyin">{q.replyPinyin}</p><p lang="zh-Hans">{q.choices[q.correct]}</p><p>{q.reply}</p><button disabled={recognising} onClick={()=>void listen(q.choices[q.correct])}>▶ Hear correct reply</button>{(useNative||SpeechRecognition)&&<button className="lab-primary" disabled={recognising} onClick={recognise}>Try speaking again</button>}</div>}
  {speakFirst&&!showChoices&&answer===null?<div><button className="lab-secondary-wide" disabled={recognising} onClick={()=>setShowChoices(true)}>Show reply choices</button></div>:<div className="lab-replies">{q.choices.map((choice,i)=><button key={choice} disabled={answer!==null||recognising} onClick={()=>{prepareSound();ping(i===q.correct);setFeedback(null);setAnswer(i);onAnswer();if(i===q.correct)setScore(n=>n+1);if(autoPlay)void listen(q.choices[q.correct])}}><span className="lab-pinyin" lang="zh-Latn-pinyin">{q.choicePinyin[i]}</span><span lang="zh-Hans">{choice}</span></button>)}</div>}
  {answer!==null&&<div className="lab-bubble lab-feedback" role="status"><strong>{answer===q.correct?'Well done!':'Try this reply:'}</strong><p className="lab-pinyin">{q.replyPinyin}</p><p lang="zh-Hans">{q.choices[q.correct]}</p><p>{q.note}</p><button onClick={()=>void listen(q.choices[q.correct])}>▶ Hear reply</button><button className="lab-primary" onClick={()=>{cancelSpeech();setRecognising(false);setChecking(false);setFeedback(null);setTranscript("");setTyped("");stop();setError('');if(index+1===s.turns.length)complete(s.title,score,s.turns.length);else{setIndex(i=>i+1);setAnswer(null);setShowChoices(false);if(autoPlay)void listen(s.turns[index+1].prompt)}}}>Continue</button></div>}
  </>}
