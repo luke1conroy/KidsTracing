@@ -32,6 +32,7 @@ jobs:
           mkdir -p /tmp/mandarin-auth
           javac -d /tmp/mandarin-auth scripts/android-plan-auth/*.java
           java -cp /tmp/mandarin-auth mandarin.auth.PlanAuthorizationTest
+          java -cp /tmp/mandarin-auth mandarin.auth.PlanCallbackListenerTest
   tutor:
     runs-on: ubuntu-latest
     steps:
