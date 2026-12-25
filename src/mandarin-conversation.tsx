@@ -34,7 +34,9 @@ export function ConversationDrill({onAnswer,profile='default'}:{onAnswer:()=>voi
  const [score,setScore]=useState(0)
  const [finished,setFinished]=useState(false)
  const [error,setError]=useState('')
- const [autoPlay,setAutoPlay]=useState(false)
+ const [autoPlay,setAutoPlay]=useState(true)
+ const [autoAdvance,setAutoAdvance]=useState(true)
+ const advanceTimer=useRef<ReturnType<typeof setTimeout>|null>(null)
  const [speakFirst,setSpeakFirst]=useState(true)
  const [showChoices,setShowChoices]=useState(false)
  const [transcript,setTranscript]=useState('')
@@ -59,13 +61,24 @@ export function ConversationDrill({onAnswer,profile='default'}:{onAnswer:()=>voi
  const q=s.turns[index]
  function matchesReply(words:string){return transcriptMatch(q.choices[q.correct],words)||(q.prompt==='你吃饭了吗？'&&['还没吃','没吃','还没','没有','我还没吃','我还没有吃饭','还没吃饭','我还没有','我没吃饭','还沒吃','還沒吃','還沒有'].some(reply=>transcriptMatch(reply,words)))}
  const [typed,setTyped]=useState('')
- useEffect(()=>()=>{audio.current?.abort();cancelSpeech();void audioContext.current?.close().catch(()=>{})},[])
+ useEffect(()=>()=>{if(advanceTimer.current)clearTimeout(advanceTimer.current);audio.current?.abort();cancelSpeech();void audioContext.current?.close().catch(()=>{})},[])
  function stop(){audio.current?.abort();audio.current=null}
  async function listen(text:string,slow=false){
   stop();setError('');const c=new AbortController();audio.current=c
   if(!await speakLine(text,'zh',c.signal,slow)&&!c.signal.aborted)setError('No audio for this phrase. Install a local Mandarin voice or generate the neural lesson pack.')
  }
- function reset(i:number){savedSession.current=false;cancelSpeech();setRecognising(false);setChecking(false);setFeedback(null);setTranscript('');setTyped('');stop();setError('');setScenario(i);setIndex(0);setAnswer(null);setScore(0);setFinished(false);setShowChoices(false);if(autoPlay)void listen(scenarios[i].turns[0].prompt)}
+ function advance(){
+  if(advanceTimer.current)clearTimeout(advanceTimer.current);advanceTimer.current=null
+  cancelSpeech();setRecognising(false);setChecking(false);setFeedback(null);setTranscript('');setTyped('');stop();setError('')
+  if(index+1===s.turns.length)complete(s.title,score,s.turns.length)
+  else{setIndex(i=>i+1);setAnswer(null);setShowChoices(false);if(autoPlay)void listen(s.turns[index+1].prompt)}
+ }
+ useEffect(()=>{
+  if(!autoAdvance||finished||answer!==q.correct)return
+  advanceTimer.current=setTimeout(advance,2200)
+  return()=>{if(advanceTimer.current)clearTimeout(advanceTimer.current);advanceTimer.current=null}
+ },[answer,index,scenario,finished,autoAdvance,autoPlay,score])
+ function reset(i:number){if(advanceTimer.current)clearTimeout(advanceTimer.current);advanceTimer.current=null;savedSession.current=false;cancelSpeech();setRecognising(false);setChecking(false);setFeedback(null);setTranscript('');setTyped('');stop();setError('');setScenario(i);setIndex(0);setAnswer(null);setScore(0);setFinished(false);setShowChoices(false);if(autoPlay)void listen(scenarios[i].turns[0].prompt)}
  function evaluateReply(words:string){
   stopListening();setTranscript(words);setError('')
   if(!words.trim()){setFeedback('unheard');setError('No speech recognised. Try again.');setShowChoices(true);ping(false);return}
@@ -109,14 +122,14 @@ export function ConversationDrill({onAnswer,profile='default'}:{onAnswer:()=>voi
  <div className="lab-kicker">GUIDED PRACTICE · NO AI FEES</div><h2>{s.title}</h2><details className="lab-tutor-options"><summary>Change topic or audio settings</summary>
  <label>Conversation<select value={scenario} onChange={e=>reset(Number(e.target.value))}>{scenarios.map((item,i)=><option key={item.title} value={i}>{item.title}{history[item.title]?` · ${history[item.title].lastCorrect}/${history[item.title].lastTotal}`:' · New'}</option>)}</select></label>
  <p>Recommended: {titles[suggested]}</p><button disabled={scenario===suggested&&!finished} onClick={()=>reset(suggested)}>Choose recommended topic</button>
- <label className="lab-autoplay"><input type="checkbox" checked={autoPlay} onChange={e=>{setAutoPlay(e.target.checked);if(e.target.checked&&!finished)void listen(q.prompt);else stop()}}/> Automatically speak each turn</label><label className="lab-autoplay"><input type="checkbox" checked={speakFirst} onChange={e=>{setSpeakFirst(e.target.checked);setShowChoices(false)}}/> Speak before revealing choices</label></details>
+ <label className="lab-autoplay"><input type="checkbox" checked={autoPlay} onChange={e=>{setAutoPlay(e.target.checked);if(e.target.checked&&!finished)void listen(q.prompt);else stop()}}/> Automatically speak each turn</label><label className="lab-autoplay"><input type="checkbox" checked={autoAdvance} onChange={e=>setAutoAdvance(e.target.checked)}/> Automatically advance after correct answers</label><label className="lab-autoplay"><input type="checkbox" checked={speakFirst} onChange={e=>{setSpeakFirst(e.target.checked);setShowChoices(false)}}/> Speak before revealing choices</label></details>
  {finished?<div className="lab-tutor-finish"><h3>Conversation complete</h3><p>{score} of {s.turns.length} replies correct</p><p>{storageError?"Progress could not be saved.":"Progress saved on this device."}</p><button className="lab-primary" onClick={()=>reset(suggested)}>Next recommended topic</button><button onClick={()=>reset(scenario)}>Repeat conversation</button></div>:<><small>Turn {index+1} of {s.turns.length}</small><progress value={index+1} max={s.turns.length}/>
  <div className="lab-bubble"><small>Mandarin partner</small><p className="lab-pinyin" lang="zh-Latn-pinyin">{q.pinyin}</p><p className="lab-hanzi" lang="zh-Hans">{q.prompt}</p><p>{q.meaning}</p><div className="lab-actions"><button disabled={recognising} onClick={()=>void listen(q.prompt)}>▶ Listen</button><button disabled={recognising} onClick={()=>void listen(q.prompt,true)}>Slow</button></div></div>
  <p className="lab-kicker">YOUR REPLY</p><p>Say: <strong>{q.reply}</strong></p>{answer===null&&(useNative||SpeechRecognition)&&<><button className="lab-mic" disabled={checking} onClick={()=>recognising?finishSpeech():recognise()}>{checking?"Checking answer…":recognising?"Stop & check answer":"Tap to speak"}</button><small className="lab-tutor-note">Speak after the microphone is ready. Recognition may use your Android or browser speech service.</small></>}{transcript&&<p role="status">Recognised: {transcript}. {matchesReply(transcript)?"Matches the example reply.":"Different from the example; other valid replies may exist."}</p>}
  {answer===null&&<form onSubmit={e=>{e.preventDefault();prepareSound();evaluateReply(typed)}}><label>Or type your Mandarin reply<input value={typed} onChange={e=>setTyped(e.target.value)} placeholder="输入中文" lang="zh-Hans"/></label><button disabled={!typed.trim()||recognising}>Check reply</button></form>}
  {feedback&&answer===null&&<div className="lab-bubble lab-feedback" role="alert"><strong>{feedback==='wrong'?'Try again — reply not matched':'Try again — speech not recognised'}</strong><p>Example answer:</p><p className="lab-pinyin">{q.replyPinyin}</p><p lang="zh-Hans">{q.choices[q.correct]}</p><p>{q.reply}</p><button disabled={recognising} onClick={()=>void listen(q.choices[q.correct])}>▶ Hear correct reply</button>{(useNative||SpeechRecognition)&&<button className="lab-primary" disabled={recognising} onClick={recognise}>Try speaking again</button>}</div>}
  {speakFirst&&!showChoices&&answer===null?<div><button className="lab-secondary-wide" disabled={recognising} onClick={()=>setShowChoices(true)}>Show reply choices</button></div>:<div className="lab-replies">{q.choices.map((choice,i)=><button key={choice} disabled={answer!==null||recognising} onClick={()=>{prepareSound();ping(i===q.correct);setFeedback(null);setAnswer(i);onAnswer();if(i===q.correct)setScore(n=>n+1);if(autoPlay)void listen(q.choices[q.correct])}}><span className="lab-pinyin" lang="zh-Latn-pinyin">{q.choicePinyin[i]}</span><span lang="zh-Hans">{choice}</span></button>)}</div>}
- {answer!==null&&<div className="lab-bubble lab-feedback" role="status"><strong>{answer===q.correct?'Well done!':'Try this reply:'}</strong><p className="lab-pinyin">{q.replyPinyin}</p><p lang="zh-Hans">{q.choices[q.correct]}</p><p>{q.note}</p><button onClick={()=>void listen(q.choices[q.correct])}>▶ Hear reply</button><button className="lab-primary" onClick={()=>{cancelSpeech();setRecognising(false);setChecking(false);setFeedback(null);setTranscript("");setTyped("");stop();setError('');if(index+1===s.turns.length)complete(s.title,score,s.turns.length);else{setIndex(i=>i+1);setAnswer(null);setShowChoices(false);if(autoPlay)void listen(s.turns[index+1].prompt)}}}>Continue</button></div>}
+ {answer!==null&&<div className="lab-bubble lab-feedback" role="status"><strong>{answer===q.correct?'Well done!':'Try this reply:'}</strong><p className="lab-pinyin">{q.replyPinyin}</p><p lang="zh-Hans">{q.choices[q.correct]}</p><p>{q.note}</p><button onClick={()=>{setAutoAdvance(false);void listen(q.choices[q.correct])}}>▶ Hear reply</button>{autoAdvance&&answer===q.correct&&<p role="status">Correct! Next question in a moment.</p>}<button className="lab-primary" onClick={advance}>{index+1===s.turns.length?'Finish lesson':'Continue now'}</button></div>}
  </>}
  {error&&<p role="status">{error}</p>}
  {storageError&&<p role="status">Conversation progress could not be saved on this device.</p>}
