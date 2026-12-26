@@ -1,5 +1,6 @@
 import {useEffect,useState} from 'react'
 import {PlanSignIn} from './mandarin-plan-sign-in'
+import {PlanConversationPreview} from './mandarin-plan-preview'
 import {TutorAudio} from './mandarin-tutor-audio'
 import {tutorTopics,tutorLevels,tutorDurations,lessonInstructions} from './mandarin-tutor-curriculum'
 import {readLesson,topicProgress,difficultyRecommendation,progressionTargets,type LessonContext} from './mandarin-tutor-progress'
@@ -85,6 +86,7 @@ export function ChatGPTTutor({profile,known,review}:{profile:string;known:string
   <label>Level <select value={level} onChange={e=>setLevel(e.target.value)}>{levels.map(t=><option key={t}>{t}</option>)}</select></label>
   <p>{objective}</p>
   <label>Practice time <select value={minutes} onChange={e=>setMinutes(Number(e.target.value))}>{tutorDurations.map(m=><option key={m} value={m}>{m} minutes</option>)}</select></label>
+  <PlanConversationPreview lesson={lessonInstructions(topic,level,minutes)}/>
   <label><input type="checkbox" checked={share} onChange={e=>setShare(e.target.checked)}/> Include local learning progress in prompt</label>
   <details><summary>Preview or manually copy tutor instructions</summary><textarea aria-label="Tutor prompt" readOnly rows={8} value={prompt} style={{width:'100%'}}/></details>
   <div className="lab-actions"><button disabled={!!readPendingLesson()} onClick={()=>void copy()}>Copy tutor prompt</button>{typeof navigator.share==='function'&&<button disabled={!!readPendingLesson()} onClick={()=>void sharePrompt()}>Share prompt…</button>}</div>
