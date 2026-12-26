@@ -832,4 +832,207 @@ export const scenarios=[
     ]
   }
 
+,
+
+  {
+    "title": "Planning a family day out",
+    "turns": [
+      {
+        "prompt": "明天我们去哪儿玩？",
+        "pinyin": "Míngtiān wǒmen qù nǎr wán?",
+        "meaning": "Where shall we go tomorrow?",
+        "reply": "Let's go to the zoo.",
+        "choices": [
+          "我们去动物园吧。",
+          "我们去图书馆吧。",
+          "我们去游泳吧。"
+        ],
+        "choicePinyin": [
+          "Wǒmen qù dòngwùyuán ba.",
+          "Wǒmen qù túshūguǎn ba.",
+          "Wǒmen qù yóuyǒng ba."
+        ],
+        "correct": 0,
+        "replyPinyin": "Wǒmen qù dòngwùyuán ba.",
+        "note": "吧 (ba) makes a suggestion."
+      },
+      {
+        "prompt": "我们几点出发？",
+        "pinyin": "Wǒmen jǐ diǎn chūfā?",
+        "meaning": "What time shall we leave?",
+        "reply": "Let's leave at nine.",
+        "choices": [
+          "我们十点出发吧。",
+          "我们九点出发吧。",
+          "我们下午出发吧。"
+        ],
+        "choicePinyin": [
+          "Wǒmen shí diǎn chūfā ba.",
+          "Wǒmen jiǔ diǎn chūfā ba.",
+          "Wǒmen xiàwǔ chūfā ba."
+        ],
+        "correct": 1,
+        "replyPinyin": "Wǒmen jiǔ diǎn chūfā ba.",
+        "note": "Put the time before the verb."
+      },
+      {
+        "prompt": "怎么去比较方便？",
+        "pinyin": "Zěnme qù bǐjiào fāngbiàn?",
+        "meaning": "How is it more convenient to get there?",
+        "reply": "Driving is more convenient.",
+        "choices": [
+          "坐公交车比较方便。",
+          "走路比较方便。",
+          "开车比较方便。"
+        ],
+        "choicePinyin": [
+          "Zuò gōngjiāochē bǐjiào fāngbiàn.",
+          "Zǒulù bǐjiào fāngbiàn.",
+          "Kāichē bǐjiào fāngbiàn."
+        ],
+        "correct": 2,
+        "replyPinyin": "Kāichē bǐjiào fāngbiàn.",
+        "note": "比较 (bǐjiào) means relatively or comparatively."
+      },
+      {
+        "prompt": "要不要带午饭？",
+        "pinyin": "Yào bu yào dài wǔfàn?",
+        "meaning": "Shall we bring lunch?",
+        "reply": "Yes, let's bring some sandwiches.",
+        "choices": [
+          "要，带几个三明治吧。",
+          "不用，我们在那儿吃。",
+          "带点水果就行。"
+        ],
+        "choicePinyin": [
+          "Yào, dài jǐ ge sānmíngzhì ba.",
+          "Bú yòng, wǒmen zài nàr chī.",
+          "Dài diǎn shuǐguǒ jiù xíng."
+        ],
+        "correct": 0,
+        "replyPinyin": "Yào, dài jǐ ge sānmíngzhì ba.",
+        "note": "带 (dài) means bring or take along."
+      },
+      {
+        "prompt": "如果下雨怎么办？",
+        "pinyin": "Rúguǒ xiàyǔ zěnme bàn?",
+        "meaning": "What if it rains?",
+        "reply": "If it rains, we'll go to the museum.",
+        "choices": [
+          "如果下雨，我们就待在家里。",
+          "如果下雨，我们就去博物馆。",
+          "如果下雨，我们就改天去。"
+        ],
+        "choicePinyin": [
+          "Rúguǒ xiàyǔ, wǒmen jiù dāi zài jiāli.",
+          "Rúguǒ xiàyǔ, wǒmen jiù qù bówùguǎn.",
+          "Rúguǒ xiàyǔ, wǒmen jiù gǎitiān qù."
+        ],
+        "correct": 1,
+        "replyPinyin": "Rúguǒ xiàyǔ, wǒmen jiù qù bówùguǎn.",
+        "note": "如果……就…… means if…then…."
+      }
+    ]
+  },
+  {
+    "title": "Dinner with relatives",
+    "turns": [
+      {
+        "prompt": "路上还顺利吗？",
+        "pinyin": "Lùshang hái shùnlì ma?",
+        "meaning": "Did the journey go smoothly?",
+        "reply": "Yes, there wasn't much traffic.",
+        "choices": [
+          "挺顺利的，路上车不多。",
+          "有点堵车。",
+          "我们坐火车来的。"
+        ],
+        "choicePinyin": [
+          "Tǐng shùnlì de, lùshang chē bù duō.",
+          "Yǒudiǎn dǔchē.",
+          "Wǒmen zuò huǒchē lái de."
+        ],
+        "correct": 0,
+        "replyPinyin": "Tǐng shùnlì de, lùshang chē bù duō.",
+        "note": "顺利 (shùnlì) means smooth or successful."
+      },
+      {
+        "prompt": "先喝点什么吧？",
+        "pinyin": "Xiān hē diǎn shénme ba?",
+        "meaning": "What would you like to drink first?",
+        "reply": "I'd like some hot tea.",
+        "choices": [
+          "我想喝点凉水。",
+          "我想喝点热茶。",
+          "我想喝点果汁。"
+        ],
+        "choicePinyin": [
+          "Wǒ xiǎng hē diǎn liángshuǐ.",
+          "Wǒ xiǎng hē diǎn rè chá.",
+          "Wǒ xiǎng hē diǎn guǒzhī."
+        ],
+        "correct": 1,
+        "replyPinyin": "Wǒ xiǎng hē diǎn rè chá.",
+        "note": "先 (xiān) means first."
+      },
+      {
+        "prompt": "这个菜合你的口味吗？",
+        "pinyin": "Zhège cài hé nǐ de kǒuwèi ma?",
+        "meaning": "Is this dish to your taste?",
+        "reply": "Yes, it's delicious, not too spicy.",
+        "choices": [
+          "有点太咸了。",
+          "我更喜欢那个菜。",
+          "很好吃，也不太辣。"
+        ],
+        "choicePinyin": [
+          "Yǒudiǎn tài xián le.",
+          "Wǒ gèng xǐhuan nàge cài.",
+          "Hěn hǎochī, yě bú tài là."
+        ],
+        "correct": 2,
+        "replyPinyin": "Hěn hǎochī, yě bú tài là.",
+        "note": "不太 (bú tài) means not very or not too."
+      },
+      {
+        "prompt": "孩子们最近怎么样？",
+        "pinyin": "Háizimen zuìjìn zěnmeyàng?",
+        "meaning": "How have the children been lately?",
+        "reply": "They're doing well and enjoy playing together.",
+        "choices": [
+          "他们挺好的，喜欢一起玩。",
+          "他们最近有点累。",
+          "他们今天去游泳了。"
+        ],
+        "choicePinyin": [
+          "Tāmen tǐng hǎo de, xǐhuan yìqǐ wán.",
+          "Tāmen zuìjìn yǒudiǎn lèi.",
+          "Tāmen jīntiān qù yóuyǒng le."
+        ],
+        "correct": 0,
+        "replyPinyin": "Tāmen tǐng hǎo de, xǐhuan yìqǐ wán.",
+        "note": "一起 (yìqǐ) means together."
+      },
+      {
+        "prompt": "再吃一点儿吧！",
+        "pinyin": "Zài chī yìdiǎnr ba!",
+        "meaning": "Have a little more!",
+        "reply": "Thank you, I'm already full.",
+        "choices": [
+          "好，再来一点儿米饭。",
+          "谢谢，我已经吃饱了。",
+          "我还想喝点汤。"
+        ],
+        "choicePinyin": [
+          "Hǎo, zài lái yìdiǎnr mǐfàn.",
+          "Xièxie, wǒ yǐjīng chībǎo le.",
+          "Wǒ hái xiǎng hē diǎn tāng."
+        ],
+        "correct": 1,
+        "replyPinyin": "Xièxie, wǒ yǐjīng chībǎo le.",
+        "note": "已经 (yǐjīng) means already."
+      }
+    ]
+  }
+
 ] as const
