@@ -2,9 +2,12 @@ import {useEffect,useRef,useState} from 'react'
 import {scenarios} from './mandarin-scenarios'
 import {speakLine} from './mandarin-voice'
 import {transcriptMatch} from './mandarin-speech-match'
-import {parseConversationHistory,recordConversation,recommendedConversation} from './mandarin-conversation-progress'
+import {parseConversationHistory,recordConversation,recommendedConversation,nextConversationLevel,conversationLevels,type ConversationLevel} from './mandarin-conversation-progress'
 const titles=scenarios.map(s=>s.title)
 const historyKey=(profile:string)=>'mandarinlab:conversation-history:v1:'+profile
+function levelKey(profile:string,level:ConversationLevel){return historyKey(profile)+':level:'+level}
+function readLevelHistory(profile:string,level:ConversationLevel){try{return parseConversationHistory(localStorage.getItem(levelKey(profile,level)))}catch{return {}}}
+function readDifficulty(profile:string):ConversationLevel{try{const v=localStorage.getItem(historyKey(profile)+':difficulty');return conversationLevels.find(l=>l===v)??'Beginner'}catch{return 'Beginner'}}
 function readHistory(profile:string){try{return parseConversationHistory(localStorage.getItem(historyKey(profile)))}catch{return {}}}
 export function ConversationProgress({profile}:{profile:string}){
  const history=readHistory(profile),entries=Object.entries(history).filter(([title])=>titles.some(t=>t===title))
@@ -25,6 +28,9 @@ export function ConversationDrill({onAnswer,profile='default'}:{onAnswer:()=>voi
   const next=recordConversation(history,title,correct,total,Date.now())
   setHistory(next)
   try{localStorage.setItem(historyKey(profile),JSON.stringify(next));setStorageError(false)}catch{setStorageError(true)}
+  const levelNext=recordConversation(levelHistory,title,correct,total,Date.now())
+  setLevelHistory(levelNext)
+  try{localStorage.setItem(levelKey(profile,difficulty),JSON.stringify(levelNext))}catch{setStorageError(true)}
   setFinished(true)
  }
  const [index,setIndex]=useState(0)
@@ -39,7 +45,10 @@ export function ConversationDrill({onAnswer,profile='default'}:{onAnswer:()=>voi
  const [error,setError]=useState('')
  const [autoPlay,setAutoPlay]=useState(false)
  const [speakFirst,setSpeakFirst]=useState(true)
- const [difficulty,setDifficulty]=useState<'Beginner'|'Elementary'|'Intermediate'>('Beginner')
+ const [difficulty,setDifficulty]=useState<ConversationLevel>(()=>readDifficulty(profile))
+ const [levelHistory,setLevelHistory]=useState(()=>readLevelHistory(profile,readDifficulty(profile)))
+ const nextLevel=nextConversationLevel(difficulty,levelHistory,titles)
+ function changeDifficulty(level:ConversationLevel){setDifficulty(level);setLevelHistory(readLevelHistory(profile,level));try{localStorage.setItem(historyKey(profile)+':difficulty',level)}catch{setStorageError(true)}setShowTranslation(false);setShowReplyHint(false)}
  const [showTranslation,setShowTranslation]=useState(false)
  const [showReplyHint,setShowReplyHint]=useState(false)
  const [showChoices,setShowChoices]=useState(false)
@@ -73,8 +82,8 @@ export function ConversationDrill({onAnswer,profile='default'}:{onAnswer:()=>voi
  }
  return <section className="lab-card lab-conversation">
  <div className="lab-kicker">{difficulty.toUpperCase()} · GUIDED CHAT</div><h2>Let's talk</h2><p>Practise everyday Mandarin, one conversation at a time.</p>
- <label>Difficulty<select value={difficulty} onChange={e=>{setDifficulty(e.target.value as typeof difficulty);setShowTranslation(false);setShowReplyHint(false)}}><option>Beginner</option><option>Elementary</option><option>Intermediate</option></select></label><p>{difficulty==='Beginner'?'English question and reply hints are shown.':difficulty==='Elementary'?'Translate the question yourself, then use the English reply target.':'Understand the question and attempt a reply before revealing English help. This is guided practice, not free conversation.'} Pinyin remains visible.</p><label>Conversation<select value={scenario} onChange={e=>reset(Number(e.target.value))}>{scenarios.map((item,i)=><option key={item.title} value={i}>{item.title}{history[item.title]?` · ${history[item.title].lastCorrect}/${history[item.title].lastTotal}`:' · New'}</option>)}</select></label>
- <p>Recommended next: {titles[suggested]}</p><button disabled={scenario===suggested&&!finished} onClick={()=>reset(suggested)}>Practise recommended dialogue</button>
+ <label>Difficulty<select value={difficulty} disabled={recognising||(!finished&&(index>0||answer!==null))||!!review&&!reviewDone} onChange={e=>changeDifficulty(e.target.value as ConversationLevel)}><option>Beginner</option><option>Elementary</option><option>Intermediate</option></select></label><p>{difficulty==='Beginner'?'English question and reply hints are shown.':difficulty==='Elementary'?'Translate the question yourself, then use the English reply target.':'Understand the question and attempt a reply before revealing English help. This is guided practice, not free conversation.'} Pinyin remains visible.</p><label>Conversation<select value={scenario} onChange={e=>reset(Number(e.target.value))}>{scenarios.map((item,i)=><option key={item.title} value={i}>{item.title}{history[item.title]?` · ${history[item.title].lastCorrect}/${history[item.title].lastTotal}`:' · New'}</option>)}</select></label>
+ <p>Recommended next: {titles[suggested]}</p>{nextLevel&&(!review||reviewDone)&&(finished||(index===0&&answer===null&&!recognising))&&<div className="lab-bubble"><strong>Ready for {nextLevel}?</strong><p>You have demonstrated strong example-reply recall across at least six different conversations at this level. You can try fewer English hints or keep practising here.</p><button onClick={()=>{changeDifficulty(nextLevel);reset(suggested)}}>Try {nextLevel}</button></div>}<button disabled={scenario===suggested&&!finished} onClick={()=>reset(suggested)}>Practise recommended dialogue</button>
  {(finished&&!review)||reviewDone?<><h3>{reviewDone?'Revision complete':'Conversation complete'}</h3><p>{score} of {s.turns.length} replies correct in the original lesson.</p>{(reviewDone?reviewMissed:missed).length>0&&<button className="lab-primary" onClick={()=>{const pending=reviewDone?reviewMissed:missed;setReview([...pending]);setReviewPosition(0);setReviewDone(false);setReviewMissed([]);setAnswer(null);setShowChoices(false);setShowTranslation(false);setShowReplyHint(false);setTranscript('');setError('');if(autoPlay)void listen(s.turns[pending[0]].prompt)}}>Revise {(reviewDone?reviewMissed:missed).length} missed replies</button>}{reviewDone&&reviewMissed.length===0&&<p>All selected replies corrected!</p>}<button onClick={()=>reset(scenario)}>Repeat conversation</button></>:<>
  <label className="lab-autoplay"><input type="checkbox" checked={autoPlay} onChange={e=>{setAutoPlay(e.target.checked);if(e.target.checked)void listen(q.prompt);else stop()}}/> Automatically speak each turn</label><label className="lab-autoplay"><input type="checkbox" checked={speakFirst} onChange={e=>{setSpeakFirst(e.target.checked);setShowChoices(false)}}/> Speak before revealing choices</label><small>{review?'Revision':'Turn'} {review?reviewPosition+1:index+1} of {review?review.length:s.turns.length}</small><progress value={review?reviewPosition+1:index+1} max={review?review.length:s.turns.length}/>
  <div className="lab-bubble"><small>Mandarin partner</small><p className="lab-pinyin" lang="zh-Latn-pinyin">{q.pinyin}</p><p className="lab-hanzi" lang="zh-Hans">{q.prompt}</p>{difficulty==='Beginner'||showTranslation||answer!==null?<p>{q.meaning}</p>:<button onClick={()=>setShowTranslation(true)}>Show English translation</button>}<div className="lab-actions"><button onClick={()=>void listen(q.prompt)}>▶ Listen</button><button onClick={()=>void listen(q.prompt,true)}>Slow</button></div></div>

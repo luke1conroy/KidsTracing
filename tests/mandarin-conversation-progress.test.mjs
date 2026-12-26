@@ -25,3 +25,17 @@ test('lower-scoring due conversations take priority',()=>{
  h=recordConversation(h,'Food',0,3,now)
  assert.equal(recommendedConversation(['Home','Food'],h,now),1)
 })
+
+test('difficulty progression requires varied recent results and sufficient recall',async()=>{
+ const {nextConversationLevel}=await import('../src/mandarin-conversation-progress.ts')
+ const titles=['a','b','c','d','e','f']
+ let h={}
+ for(let i=0;i<20;i++)h=recordConversation(h,'a',3,3,now)
+ assert.equal(nextConversationLevel('Beginner',h,titles),null)
+ for(const title of titles)h=recordConversation(h,title,3,3,now)
+ assert.equal(nextConversationLevel('Beginner',h,titles),'Elementary')
+ assert.equal(nextConversationLevel('Elementary',h,titles),'Intermediate')
+ assert.equal(nextConversationLevel('Intermediate',h,titles),null)
+ h=recordConversation(h,'f',1,3,now)
+ assert.equal(nextConversationLevel('Beginner',h,titles),null)
+})
