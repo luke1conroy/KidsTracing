@@ -32,8 +32,8 @@ export function PlanSignIn(){
  return <div className="lab-skill">
   <h3>ChatGPT connection · experimental</h3>
   <p>Sign-in test only. No AI requests are enabled. Your session is held in memory and lost when the app closes.</p>
-  <p role="status">{status==='verified'?'Account verified. Direct tutor is not enabled.':status==='pending'?'Complete the sign-in in your browser and return here.':'Not connected.'}</p>
-  {status==='disconnected'||status==='failed'?<><label><input type="checkbox" checked={consent} onChange={e=>setConsent(e.target.checked)}/> I want to test official ChatGPT account authorisation.</label><button disabled={!consent||busy} onClick={()=>void begin()}>Continue with ChatGPT</button></>:<button disabled={busy} onClick={()=>void cancel()}>{status==='pending'?'Cancel sign-in':'Clear local session'}</button>}
+  <p role="status">{status==='verified'?'Account verified. Direct tutor is not enabled.':status==='pending'?'Complete the sign-in in your browser and return here.':status==='failed'?'Sign-in failed or expired. Please try again. No AI requests were made.':'Not connected.'}</p>
+  {status==='disconnected'||status==='failed'?<><label><input type="checkbox" checked={consent} onChange={e=>setConsent(e.target.checked)}/> I want to test official ChatGPT account authorisation.</label><button disabled={!consent||busy} onClick={()=>void begin()}>{status==='failed'?'Retry ChatGPT sign-in':'Continue with ChatGPT'}</button></>:<button disabled={busy} onClick={()=>void cancel()}>{status==='pending'?'Cancel sign-in':'Clear local session'}</button>}
   {message&&<p role="status">{message}</p>}
  </div>
 }

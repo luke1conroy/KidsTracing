@@ -17,11 +17,23 @@ final class PlanSignInController implements AutoCloseable {
     private PlanTokenValidation.Session session;
     private long generation;
     private boolean closed;
-    PlanSignInController(Context context){this.context=context.getApplicationContext();}
+    private boolean failed;
+    private final String hostId;
+    PlanSignInController(Context context){
+        this.context=context.getApplicationContext();
+        android.content.SharedPreferences prefs=this.context.getSharedPreferences("mandarin-plan-installation",Context.MODE_PRIVATE);
+        String id=prefs.getString("host-id",null);
+        if(id==null||!id.matches("urn:uuid:[0-9a-f-]{36}")){
+            id="urn:uuid:"+UUID.randomUUID();
+            if(!prefs.edit().putString("host-id",id).commit())throw new IllegalStateException("Installation identity unavailable");
+        }
+        hostId=id;
+    }
     synchronized void begin(Observer observer)throws IOException{
         if(closed||listener!=null||session!=null)throw new IOException("Sign-in unavailable");
-        // Fresh registration per controller until persistent host/client binding is implemented.
-        PlanCallbackListener attempt=new PlanCallbackListener("urn:uuid:"+UUID.randomUUID(),null);
+        // Stable installation identity; issued client binding remains a separate gate.
+        failed=false;
+        PlanCallbackListener attempt=new PlanCallbackListener(hostId,null);
         long ticket=++generation;
         listener=attempt;
         try{
@@ -40,17 +52,20 @@ final class PlanSignInController implements AutoCloseable {
                     }
                 }catch(Exception e){
                     synchronized(this){
-                        if(!closed&&ticket==generation){listener=null;observer.changed("failed");}
+                        if(!closed&&ticket==generation){listener=null;failed=true;observer.changed("failed");}
                     }
                 }finally{try{attempt.close();}catch(IOException ignored){}}
             });
         }catch(RuntimeException e){
-            listener=null;generation++;attempt.close();throw new IOException("Browser unavailable");
+            listener=null;failed=true;generation++;attempt.close();throw new IOException("Browser unavailable");
         }
     }
-    synchronized String status(){return session!=null?"verified":listener!=null?"pending":"disconnected";}
+    synchronized String status(){
+        if(session!=null&&session.expiresAt<=java.time.Instant.now().getEpochSecond()){session=null;failed=true;}
+        return session!=null?"verified":listener!=null?"pending":failed?"failed":"disconnected";
+    }
     synchronized void cancel(){
-        generation++;session=null;
+        generation++;session=null;failed=false;
         if(listener!=null){try{listener.close();}catch(IOException ignored){}listener=null;}
     }
     @Override public synchronized void close(){closed=true;cancel();worker.shutdownNow();}
