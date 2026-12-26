@@ -18,6 +18,8 @@ final class PlanSignInController implements AutoCloseable {
     private long generation;
     private boolean closed;
     private boolean failed;
+    private boolean discovering;
+    interface ModelsObserver { void complete(java.util.Set<String> models); void failed(); }
     private final String hostId;
     PlanSignInController(Context context){
         this.context=context.getApplicationContext();
@@ -63,6 +65,21 @@ final class PlanSignInController implements AutoCloseable {
     synchronized String status(){
         if(session!=null&&session.expiresAt<=java.time.Instant.now().getEpochSecond()){session=null;failed=true;}
         return session!=null?"verified":listener!=null?"pending":failed?"failed":"disconnected";
+    }
+    synchronized void discover(ModelsObserver observer)throws IOException{
+        if(closed||discovering||!"verified".equals(status()))throw new IOException("Sign in first");
+        final long ticket=generation;
+        final PlanTokenValidation.Session current=session;
+        discovering=true;
+        worker.execute(()->{
+            java.util.Set<String> result=null;
+            try{result=new PlanInferenceHttp(url->(javax.net.ssl.HttpsURLConnection)url.openConnection()).models(current,true);}catch(Exception ignored){}
+            synchronized(this){
+                discovering=false;
+                if(closed||ticket!=generation||current!=session||!"verified".equals(status())||result==null)observer.failed();
+                else observer.complete(result);
+            }
+        });
     }
     synchronized void cancel(){
         generation++;session=null;failed=false;

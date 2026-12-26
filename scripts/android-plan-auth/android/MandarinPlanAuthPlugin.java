@@ -30,6 +30,16 @@ public final class MandarinPlanAuthPlugin extends Plugin {
             }catch(Exception e){call.reject("Could not start sign-in");}
         });
     }
+    @PluginMethod public void discoverModels(PluginCall call){
+        if(!Boolean.TRUE.equals(call.getBoolean("consent"))){call.reject("Explicit model discovery consent required");return;}
+        try{
+            if(controller==null)throw new IllegalStateException();
+            controller.discover(new PlanSignInController.ModelsObserver(){
+                public void complete(java.util.Set<String> models){JSObject value=new JSObject();value.put("models",new com.getcapacitor.JSArray(new java.util.ArrayList<>(models)));call.resolve(value);}
+                public void failed(){call.reject("Model discovery failed. Sign in again or use offline lessons.");}
+            });
+        }catch(Exception e){call.reject("Verified session required or discovery already running");}
+    }
     @PluginMethod public void cancel(PluginCall call){
         if(controller!=null)controller.cancel();
         call.resolve(state());
