@@ -96,7 +96,7 @@ export function ChatGPTTutor({profile,known,review,onGuided}:{profile:string;kno
   <p>{objective}</p>
   <label>Practice time <select value={minutes} onChange={e=>setMinutes(Number(e.target.value))}>{tutorDurations.map(m=><option key={m} value={m}>{m} minutes</option>)}</select></label>
   </details>}
-  {practiceMode==='ai'?<PlanSignIn lesson={lessonInstructions(topic,level,minutes)} onOffline={()=>setPracticeMode('offline')} onLessonActive={setLessonActive} onLessonComplete={saveLive}/>:<>
+  {practiceMode==='ai'?<PlanSignIn profile={profile} lesson={lessonInstructions(topic,level,minutes)} onOffline={()=>setPracticeMode('offline')} onLessonActive={setLessonActive} onLessonComplete={saveLive}/>:<>
   <p>Use ChatGPT's own voice in the separate ChatGPT app. Copy the lesson instructions before opening it.</p>
   <label><input type="checkbox" checked={share} onChange={e=>setShare(e.target.checked)}/> Include local learning progress in prompt</label>
   <details><summary>Preview or manually copy tutor instructions</summary><textarea aria-label="Tutor prompt" readOnly rows={8} value={prompt} style={{width:'100%'}}/></details>

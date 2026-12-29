@@ -86,8 +86,10 @@ public class LocalKokoroVoicePlugin extends Plugin {
     @PluginMethod public void speak(PluginCall call) {
         String text=call.getString("text", "");
         int sid=call.getInt("sid",3);
+        String language=call.getString("language","zh");
         boolean slow=Boolean.TRUE.equals(call.getBoolean("slow",false));
-        if(text.trim().isEmpty() || text.length()>200 || sid<3 || sid>102) { call.reject("Use 1–200 characters and a Chinese voice."); return; }
+        boolean allowedVoice=("zh".equals(language) && sid>=3 && sid<=102) || ("en".equals(language) && sid==2);
+        if(text.trim().isEmpty() || text.length()>200 || !allowedVoice) { call.reject("Use 1–200 characters and the selected local language voice."); return; }
         main.post(() -> {
             if(!begin(call)) return;
             int ticket=generation.incrementAndGet();
@@ -106,7 +108,7 @@ public class LocalKokoroVoicePlugin extends Plugin {
                     if(!audio.save(wav.getAbsolutePath())) throw new IllegalStateException("Cannot write audio");
                     final File result=wav; wav=null;
                     main.post(() -> play(ticket,result,generated,seconds,started));
-                } catch(Exception | LinkageError error) { main.post(() -> reject(ticket,"Local Kokoro speech failed. Try a shorter Mandarin sentence.")); }
+                } catch(Exception | LinkageError error) { main.post(() -> reject(ticket,"Local Kokoro speech failed. Try a shorter sentence.")); }
                 finally { if(wav!=null) wav.delete(); }
             });
         });

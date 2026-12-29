@@ -1,8 +1,8 @@
 import {useEffect,useRef,useState} from 'react'
 import {Capacitor,registerPlugin} from '@capacitor/core'
 import {canPronounce,playLessonClip,stopPronunciation} from './pronunciation'
-import {speakKokoro,stopKokoro} from './mandarin-kokoro'
-const localVoice=registerPlugin<{speak(options:{text:string;slow:boolean}):Promise<void>;stop():Promise<void>;checkVoice():Promise<{available:boolean}>;installVoiceData():Promise<{installer:boolean}>}>('LocalMandarinVoice')
+import {speakKokoro,stopKokoro,kokoroAvailable} from './mandarin-kokoro'
+const localVoice=registerPlugin<{speak(options:{text:string;slow:boolean;language?:'zh'|'en'}):Promise<void>;stop():Promise<void>;checkVoice(options?:{language:'zh'|'en'}):Promise<{available:boolean}>;installVoiceData():Promise<{installer:boolean}>}>('LocalMandarinVoice')
 const android=Capacitor.getPlatform()==='android'
 const cosyVoice=registerPlugin<{check(options:{token:string}):Promise<{available:boolean}>;speak(options:{token:string;text:string;slow:boolean}):Promise<{audio:string}>;stop():Promise<void>}>('LocalCosyVoice')
 export async function checkCosyVoice(token:string,signal?:AbortSignal){
@@ -50,6 +50,22 @@ export async function speakTutorText(text:string,signal:AbortSignal,slow=false,c
  try{
   if(!signal.aborted)await localVoice.speak({text,slow})
  }finally{signal.removeEventListener('abort',abort)}
+}
+/** English hints use a separate installed offline language voice, or the bundled Kokoro English speaker. */
+export async function checkEnglishHelp():Promise<'device'|'kokoro'|null>{
+ if(android&&Capacitor.isPluginAvailable('LocalMandarinVoice')){
+  try{if((await localVoice.checkVoice({language:'en'})).available)return 'device'}catch{/* fall through to bundled voice */}
+ }
+ return kokoroAvailable()?'kokoro':null
+}
+export async function speakEnglishHelp(text:string,signal:AbortSignal,engine:'device'|'kokoro'){
+ if(signal.aborted)return
+ if(engine==='kokoro'){await speakKokoro(text,2,signal,false,'en');return}
+ if(!android)throw Error('Offline English voice unavailable.')
+ const abort=()=>{void localVoice.stop().catch(()=>{})}
+ signal.addEventListener('abort',abort,{once:true})
+ try{if(!signal.aborted)await localVoice.speak({text,slow:false,language:'en'})}
+ finally{signal.removeEventListener('abort',abort)}
 }
 function playCosyWav(base64:string,signal:AbortSignal):Promise<void>{
  return new Promise((resolve,reject)=>{

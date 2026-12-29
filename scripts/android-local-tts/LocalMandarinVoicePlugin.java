@@ -28,6 +28,7 @@ public class LocalMandarinVoicePlugin extends Plugin {
     private String pendingText;
     private boolean slow;
     private boolean pendingCheck;
+    private String pendingLanguage = "zh";
     private final Runnable timeout = () -> {
         if (engine != null) engine.stop();
         fail("Device voice timed out. Try again.");
@@ -42,15 +43,15 @@ public class LocalMandarinVoicePlugin extends Plugin {
         if (call != null) call.reject(message);
     }
 
-    private boolean isLocalMandarin(Voice v) {
+    private boolean isLocalVoice(Voice v) {
         if (v == null || v.isNetworkConnectionRequired()) return false;
         String language = v.getLocale().getLanguage();
         String region = v.getLocale().getCountry();
         String script = v.getLocale().getScript();
         Set<String> features = v.getFeatures();
-        return ("zh".equals(language) || "cmn".equals(language))
-            && ("CN".equals(region) || ("Hans".equals(script) && region.isEmpty()))
-            && (features == null || !features.contains(TextToSpeech.Engine.KEY_FEATURE_NOT_INSTALLED));
+        boolean languageMatch = "en".equals(pendingLanguage) ? "en".equals(language)
+            : (("zh".equals(language) || "cmn".equals(language)) && ("CN".equals(region) || ("Hans".equals(script) && region.isEmpty())));
+        return languageMatch && (features == null || !features.contains(TextToSpeech.Engine.KEY_FEATURE_NOT_INSTALLED));
     }
 
     private void initialize() {
@@ -76,7 +77,7 @@ public class LocalMandarinVoicePlugin extends Plugin {
                 }
                 @Override public void onError(String id) {
                     main.post(() -> {
-                        if (id.equals(utterance)) fail("Offline device speech failed. Check installed Mandarin voice data.");
+                        if (id.equals(utterance)) fail("Offline device speech failed. Check installed speech data.");
                     });
                 }
             });
@@ -99,13 +100,13 @@ public class LocalMandarinVoicePlugin extends Plugin {
             Set<Voice> voices = engine.getVoices();
             Voice selected = null;
             if (voices != null) for (Voice v : voices) {
-                if (isLocalMandarin(v) && (selected == null || v.getQuality() > selected.getQuality()
+                if (isLocalVoice(v) && (selected == null || v.getQuality() > selected.getQuality()
                     || (v.getQuality() == selected.getQuality() && v.getName().compareTo(selected.getName()) < 0))) selected = v;
             }
             if (selected == null || engine.setVoice(selected) != TextToSpeech.SUCCESS
-                    || !isLocalMandarin(engine.getVoice()) || !selected.getName().equals(engine.getVoice().getName())) {
+                    || !isLocalVoice(engine.getVoice()) || !selected.getName().equals(engine.getVoice().getName())) {
                 if (pendingCheck) finishCheck(false);
-                else fail("No installed offline Mandarin (China) voice. Install Chinese speech data in Android text-to-speech settings.");
+                else fail("en".equals(pendingLanguage) ? "No installed offline English voice. Install English speech data in Android text-to-speech settings." : "No installed offline Mandarin (China) voice. Install Chinese speech data in Android text-to-speech settings.");
                 return;
             }
             if (pendingCheck) { finishCheck(true); return; }
@@ -113,16 +114,18 @@ public class LocalMandarinVoicePlugin extends Plugin {
             utterance = UUID.randomUUID().toString();
             if (engine.speak(pendingText, TextToSpeech.QUEUE_FLUSH, new Bundle(), utterance) != TextToSpeech.SUCCESS)
                 fail("Could not start offline device voice.");
-        } catch (Exception ex) { fail("Offline Mandarin voice unavailable."); }
+        } catch (Exception ex) { fail("Offline device voice unavailable."); }
     }
 
     @PluginMethod public void checkVoice(PluginCall call) {
+        String language = call.getString("language", "zh");
+        if (!"zh".equals(language) && !"en".equals(language)) { call.reject("Unsupported speech language."); return; }
         main.post(() -> {
             if (destroyed || pending != null) { call.reject("Voice is busy or unavailable."); return; }
             // Refresh the engine's voice catalogue after a user installs data.
             if (engine != null) { engine.shutdown(); engine = null; }
             ready = false;
-            pending = call; pendingCheck = true;
+            pendingLanguage = language; pending = call; pendingCheck = true;
             main.postDelayed(timeout, 15000);
             try { initialize(); }
             catch (Exception ex) { fail("Android speech engine unavailable."); }
@@ -152,12 +155,14 @@ public class LocalMandarinVoicePlugin extends Plugin {
 
     @PluginMethod public void speak(PluginCall call) {
         String text = call.getString("text", "");
+        String language = call.getString("language", "zh");
+        if (!"zh".equals(language) && !"en".equals(language)) { call.reject("Unsupported speech language."); return; }
         if (text.trim().isEmpty() || text.length() > 200) { call.reject("Use a phrase of 1–200 characters."); return; }
         main.post(() -> {
             if (destroyed) { call.reject("Voice unavailable."); return; }
             if (engine != null) engine.stop();
             fail("Playback replaced.");
-            pending = call; pendingText = text; slow = Boolean.TRUE.equals(call.getBoolean("slow", false));
+            pendingLanguage = language; pending = call; pendingText = text; slow = Boolean.TRUE.equals(call.getBoolean("slow", false));
             main.postDelayed(timeout, 60000);
             try {
                 if (engine == null) initialize(); else if (ready) startPending();
