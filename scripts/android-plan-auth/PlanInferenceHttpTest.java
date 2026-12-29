@@ -12,6 +12,13 @@ public final class PlanInferenceHttpTest {
         check(catalogue.instant.equals(Set.of("chat-latest","gpt-instant")));
         check(catalogue.visible.size()==4&&!catalogue.instant.contains("gpt-6.2-sol"));
         check(PlanInferenceHttp.instantModels("{\"models\":[{\"slug\":\"chat-latest\",\"display_name\":\"Chat Latest\",\"visibility\":\"hidden\"}]}").isEmpty());
+        String solRequest="{\"model\":\"gpt-6.2-sol\",\"instructions\":\"lesson\",\"input\":[{\"role\":\"user\",\"content\":\"hello\"}],\"reasoning\":{\"effort\":\"high\"},\"service_tier\":\"priority\",\"tools\":[{}]}";
+        var body=PlanInferenceHttp.requestBody(solRequest,Set.of(PlanInferenceHttp.SOL));
+        check(body.path("reasoning").path("effort").asText().equals("low"));
+        check(!body.has("tools")&&!body.has("service_tier")&&!body.path("store").asBoolean()&&body.path("max_output_tokens").asInt()==512);
+        try{PlanInferenceHttp.requestBody(solRequest,Set.of("chat-latest"));throw new AssertionError("Unselected Sol allowed");}catch(IOException expected){}
+        var instantBody=PlanInferenceHttp.requestBody(solRequest.replace("gpt-6.2-sol","chat-latest"),Set.of("chat-latest"));
+        check(!instantBody.has("reasoning"));
         String delta="data: {\"type\":\"response.output_text.delta\",\"delta\":\"你好\"}\n\n";
         String done="data: {\"type\":\"response.completed\"}\n\n";
         check(PlanInferenceHttp.completedText(delta+done).equals("你好"));

@@ -11,6 +11,7 @@ import javax.net.ssl.HttpsURLConnection;
 
 /** Native transport; credentials stay native and requests are explicit. */
 final class PlanInferenceHttp {
+    static final String SOL="gpt-6.2-sol";
     static final String MODELS="https://api.openai.com/v1/models";
     static final String RESPONSES="https://api.openai.com/v1/responses";
     private static final ObjectMapper JSON=new ObjectMapper()
@@ -39,7 +40,7 @@ final class PlanInferenceHttp {
             String label=name+" "+slug.replaceAll("[-_.]"," ");
             boolean instant="chat-latest".equals(slug)||label.matches("(?i).*\\bInstant\\b.*");
             boolean reasoning=label.matches("(?i).*\\b(Pro|Thinking|High|Medium|Astra|Reasoning)\\b.*");
-            if(instant&&!reasoning)result.add(slug);
+            if(instant&&!reasoning&&!SOL.equals(slug))result.add(slug);
         }
         return new Catalogue(visible,result);
     }
@@ -52,6 +53,9 @@ final class PlanInferenceHttp {
     }
     String respond(PlanTokenValidation.Session session,boolean consent,String raw,Set<String> available)throws IOException{
         String token=credential(session,consent);
+        return completedText(request(RESPONSES,token,JSON.writeValueAsString(requestBody(raw,available))));
+    }
+    static ObjectNode requestBody(String raw,Set<String> available)throws IOException{
         if(raw==null||raw.length()>64000)throw new IOException("Invalid tutor request");
         JsonNode input=JSON.readTree(raw);
         if(input==null||!input.isObject()||!input.path("model").isTextual()||!available.contains(input.path("model").asText())||
@@ -60,6 +64,7 @@ final class PlanInferenceHttp {
             throw new IOException("Invalid tutor request");
         ObjectNode body=JSON.createObjectNode();
         body.put("model",input.path("model").asText());body.put("store",false);body.put("stream",true);body.put("max_output_tokens",512);
+        if(SOL.equals(input.path("model").asText()))body.putObject("reasoning").put("effort","low");
         body.put("instructions",input.path("instructions").asText());
         var messages=body.putArray("input");
         for(JsonNode m:input.path("input")){
@@ -68,7 +73,7 @@ final class PlanInferenceHttp {
                 throw new IOException("Invalid message");
             messages.addObject().put("role",role).put("content",m.path("content").asText());
         }
-        return completedText(request(RESPONSES,token,JSON.writeValueAsString(body)));
+        return body;
     }
     private static String credential(PlanTokenValidation.Session s,boolean consent)throws IOException{
         if(!consent||s==null||s.expiresAt<=java.time.Instant.now().getEpochSecond()||

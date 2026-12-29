@@ -3,7 +3,7 @@ import {Capacitor,registerPlugin} from '@capacitor/core'
 import {InstantChat} from './mandarin-instant-chat'
 type ModelLabel={slug:string;name:string}
 type State={status:'disconnected'|'pending'|'verified'|'failed';detail?:string;hasRegistration?:boolean}
-const auth=registerPlugin<{status():Promise<State>;begin(options:{consent:boolean}):Promise<State>;finishSignIn(options:{consent:boolean}):Promise<State>;probeNetwork():Promise<{code:string}>;cancel():Promise<State>;clearRegistration():Promise<State>;discoverModels(options:{consent:boolean}):Promise<{models:string[];catalogue:ModelLabel[]}>;respond(options:{consent:boolean;creditsProtected:boolean;request:string}):Promise<{text:string}>}>('MandarinPlanAuth')
+const auth=registerPlugin<{status():Promise<State>;begin(options:{consent:boolean}):Promise<State>;finishSignIn(options:{consent:boolean}):Promise<State>;probeNetwork():Promise<{code:string}>;cancel():Promise<State>;clearRegistration():Promise<State>;discoverModels(options:{consent:boolean}):Promise<{models:string[];catalogue:ModelLabel[];solAvailable:boolean}>;selectSol(options:{consent:boolean}):Promise<{models:string[]}>;respond(options:{consent:boolean;creditsProtected:boolean;request:string}):Promise<{text:string}>}>('MandarinPlanAuth')
 export function PlanSignIn({lesson,onOffline}:{lesson:string;onOffline:()=>void}){
  const [status,setStatus]=useState<State['status']>('disconnected')
  const [detail,setDetail]=useState('')
@@ -14,6 +14,7 @@ export function PlanSignIn({lesson,onOffline}:{lesson:string;onOffline:()=>void}
  const [busy,setBusy]=useState(false)
  const [message,setMessage]=useState('')
  const [models,setModels]=useState<string[]|null>(null)
+ const [solAvailable,setSolAvailable]=useState(false)
  const [catalogue,setCatalogue]=useState<ModelLabel[]>([])
  useEffect(()=>{
   if(Capacitor.getPlatform()!=='android'||!Capacitor.isPluginAvailable('MandarinPlanAuth'))return
@@ -23,12 +24,18 @@ export function PlanSignIn({lesson,onOffline}:{lesson:string;onOffline:()=>void}
   const timer=window.setInterval(refresh,1000)
   return()=>{active=false;window.clearInterval(timer)}
  },[])
- useEffect(()=>{if(status!=='verified'){setModels(null);setCatalogue([])}},[status])
+ useEffect(()=>{if(status!=='verified'){setModels(null);setCatalogue([]);setSolAvailable(false)}},[status])
  if(!available)return <div className="lab-skill"><p>In-app AI tutor requires the Android app. Offline speaking is available now.</p><button onClick={onOffline}>Start offline practice</button></div>
  async function discover(){
-  setBusy(true);setMessage('');setModels(null);setCatalogue([])
-  try{const result=await auth.discoverModels({consent:true});setModels(result.models);setCatalogue(result.catalogue??[])}
-  catch{setMessage('Could not discover eligible Instant models. Sign in again or continue offline.')}
+  setBusy(true);setMessage('');setModels(null);setCatalogue([]);setSolAvailable(false)
+  try{const result=await auth.discoverModels({consent:true});setModels(result.models);setCatalogue(result.catalogue??[]);setSolAvailable(result.solAvailable===true)}
+  catch{setMessage('Could not discover eligible tutor models. Sign in again or continue offline.')}
+  finally{setBusy(false)}
+ }
+ async function selectSol(){
+  setBusy(true);setMessage('')
+  try{const result=await auth.selectSol({consent:true});setModels(result.models)}
+  catch{setMessage('Could not select Sol. Refresh the model list or practise offline.')}
   finally{setBusy(false)}
  }
  async function begin(){
@@ -64,19 +71,19 @@ export function PlanSignIn({lesson,onOffline}:{lesson:string;onOffline:()=>void}
  const failureMessage=detail==='TOKEN_CODE_EXPIRED'?'The sign-in code expired. Retry and return promptly.':detail==='TOKEN_DNS'?'The app could not resolve the OpenAI authentication host.':detail==='TOKEN_TLS'?'The secure connection failed. Check your device date/time and network.':detail.startsWith('TOKEN_')&&(/_TIMEOUT|_SOCKET|_UNREACHABLE|_IO|_EOF|_PROTOCOL/.test(detail))?'The app could not complete its secure network request. Try Wi-Fi or mobile data.':detail==='TOKEN_SCOPE'?'Your ChatGPT plan permission was not granted.':detail.startsWith('TOKEN_HTTP_')?'ChatGPT rejected the token exchange.':detail.startsWith('KEYS_')?'Could not retrieve OpenAI identity verification keys.':detail.startsWith('IDENTITY_')?'ChatGPT identity verification failed.':detail==='SESSION_EXPIRED'?'Your session expired.':detail==='CALLBACK_FAILED_OR_EXPIRED'?'Browser sign-in was not completed in time.':'Sign-in could not finish.'
  return <div className="lab-skill">
   <h3>{status==='verified'?'ChatGPT connected':'Connect your ChatGPT account'}</h3>
-  <p role="status">{status==='verified'?(models?.length?'Ready to set up your lesson.':'Account verified. Check whether Instant is available.'):status==='pending'?(detail==='EXCHANGING_TOKEN'?'Verifying your ChatGPT session…':detail==='CALLBACK_RECEIVED'?'Browser sign-in received. Tap Finish sign-in now.':'Complete the sign-in in your browser and return here.'):status==='failed'?failureMessage:'Not connected.'}</p>
+  <p role="status">{status==='verified'?(models?.length?'Ready to set up your lesson.':'Account verified. Check available tutor models.'):status==='pending'?(detail==='EXCHANGING_TOKEN'?'Verifying your ChatGPT session…':detail==='CALLBACK_RECEIVED'?'Browser sign-in received. Tap Finish sign-in now.':'Complete the sign-in in your browser and return here.'):status==='failed'?failureMessage:'Not connected.'}</p>
   {status==='pending'&&detail==='CALLBACK_RECEIVED'&&<button disabled={busy} onClick={()=>void finish()}>Finish sign-in</button>}
   {(status==='failed'||status==='disconnected')&&<button disabled={busy} onClick={()=>void probe()}>Test connection</button>}
   {status==='failed'&&detail&&<p role="status">Diagnostic: <code>{detail}</code>. No credentials are shown.</p>}
   {(status==='failed'||status==='disconnected')&&hasRegistration&&<><p>Retry will use the previously issued registration.</p><button disabled={busy} onClick={()=>void newRegistration()}>Use a new registration</button></>}
   {status==='disconnected'||status==='failed'?<><label><input type="checkbox" checked={consent} onChange={e=>setConsent(e.target.checked)}/> I want to test official ChatGPT account authorisation.</label><button disabled={!consent||busy} onClick={()=>void begin()}>{status==='failed'?'Retry ChatGPT sign-in':'Continue with ChatGPT'}</button></>:status==='pending'?<button disabled={busy} onClick={()=>void cancel()}>Cancel sign-in</button>:null}
   {status==='verified'&&<>
-   {(!models||!models.length)&&<button className="lab-primary" disabled={busy} onClick={()=>void discover()}>{busy?'Checking…':'Check Instant availability'}</button>}
-   {models!==null&&!models.length&&<div className="lab-bubble"><strong>Instant is not available in this account's model list.</strong><p>No other model will be used. You can practise offline now.</p><button className="lab-primary" onClick={onOffline}>Start offline speaking</button></div>}
+   {(!models||!models.length)&&<button className="lab-primary" disabled={busy} onClick={()=>void discover()}>{busy?'Checking…':'Check tutor availability'}</button>}
+   {models!==null&&!models.length&&<div className="lab-bubble"><strong>Instant is not available for this connection.</strong>{solAvailable?<><p>GPT-6.2 Sol is available with low reasoning. It may use your plan allowance. Select it explicitly; no other model will be chosen automatically.</p><button className="lab-primary" disabled={busy} onClick={()=>void selectSol()}>Use GPT-6.2 Sol · Low</button></>:<p>No eligible alternative was found.</p>}<button onClick={onOffline}>Start offline speaking</button></div>}
    {models?.length?<InstantChat verified={true} models={models} lesson={lesson} send={async request=>(await auth.respond({consent:true,creditsProtected:true,request})).text}/>:null}
    <details><summary>Connection and model details</summary><p>Your session is held in memory and ends when the app closes.</p>
     <button disabled={busy} onClick={()=>void discover()}>Refresh model list</button>
-    {catalogue.length>0&&<ul>{catalogue.map(m=><li key={m.slug}>{m.name} ({m.slug}){models?.includes(m.slug)?' · Instant eligible':' · Not selected'}</li>)}</ul>}
+    {catalogue.length>0&&<ul>{catalogue.map(m=><li key={m.slug}>{m.name} ({m.slug}){models?.includes(m.slug)?' · Selected':solAvailable&&m.slug==='gpt-6.2-sol'?' · Low reasoning option':' · Not selected'}</li>)}</ul>}
     <button disabled={busy} onClick={()=>void cancel()}>Clear local session</button><small>Local clear does not revoke the remote registration.</small>
    </details>
   </>}

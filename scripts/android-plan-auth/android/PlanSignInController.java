@@ -24,6 +24,7 @@ final class PlanSignInController implements AutoCloseable {
     // Retain the issued client for explicit reauthorization of this registration.
     private String retryClientId,expectedSubject;
     private boolean discovering;
+    private boolean solAvailable;
     private boolean responding;
     private java.util.Set<String> availableModels=java.util.Set.of();
     interface ReplyObserver { void complete(String text); void failed(); }
@@ -81,7 +82,7 @@ final class PlanSignInController implements AutoCloseable {
                 PlanTokenValidation.Session verified=new PlanTokenClient().complete(exchange,expected);
                 synchronized(this){
                     if(closed||ticket!=generation)return;
-                    exchanging=false;session=verified;expectedSubject=verified.subject;availableModels=java.util.Set.of();detail="VERIFIED";
+                    exchanging=false;session=verified;expectedSubject=verified.subject;availableModels=java.util.Set.of();solAvailable=false;detail="VERIFIED";
                     observer.changed("verified");
                 }
             }catch(Exception e){
@@ -103,7 +104,7 @@ final class PlanSignInController implements AutoCloseable {
     }
     synchronized String status(){
         if(pendingExchange!=null&&pendingExchange.expired()){pendingExchange=null;failed=true;detail="TOKEN_CODE_EXPIRED";}
-        if(session!=null&&session.expiresAt<=java.time.Instant.now().getEpochSecond()){session=null;availableModels=java.util.Set.of();failed=true;detail="SESSION_EXPIRED";}
+        if(session!=null&&session.expiresAt<=java.time.Instant.now().getEpochSecond()){session=null;availableModels=java.util.Set.of();solAvailable=false;failed=true;detail="SESSION_EXPIRED";}
         return session!=null?"verified":(listener!=null||pendingExchange!=null||exchanging)?"pending":failed?"failed":"disconnected";
     }
     synchronized String detail(){return detail;}
@@ -112,19 +113,25 @@ final class PlanSignInController implements AutoCloseable {
         if(closed||discovering||responding||!"verified".equals(status()))throw new IOException("Sign in first");
         final long ticket=generation;
         final PlanTokenValidation.Session current=session;
-        discovering=true;availableModels=java.util.Set.of();
+        discovering=true;availableModels=java.util.Set.of();solAvailable=false;
         worker.execute(()->{
             PlanInferenceHttp.Catalogue result=null;
             try{result=new PlanInferenceHttp(url->(javax.net.ssl.HttpsURLConnection)url.openConnection()).accountCatalogue(current,true);}catch(Exception ignored){}
             synchronized(this){
                 discovering=false;
                 if(closed||ticket!=generation||current!=session||!"verified".equals(status())||result==null)observer.failed();
-                else {availableModels=result.instant;observer.complete(result);}
+                else {availableModels=result.instant;solAvailable=result.visible.containsKey(PlanInferenceHttp.SOL)&&result.instant.isEmpty();observer.complete(result);}
             }
         });
     }
+    synchronized void selectSol(boolean consent)throws IOException{
+        if(closed||discovering||responding||!consent||!"verified".equals(status())||!solAvailable||
+           (!availableModels.isEmpty()&&!availableModels.equals(java.util.Set.of(PlanInferenceHttp.SOL))))
+            throw new IOException("Explicit Sol selection and verified catalogue required");
+        availableModels=java.util.Set.of(PlanInferenceHttp.SOL);
+    }
     synchronized void respond(String raw, boolean consent, boolean creditsProtected, ReplyObserver observer)throws IOException{
-        if(closed||discovering||responding||!consent||!creditsProtected||!"verified".equals(status())||availableModels.isEmpty())throw new IOException("Verified session, Instant discovery and credit acknowledgement required");
+        if(closed||discovering||responding||!consent||!creditsProtected||!"verified".equals(status())||availableModels.isEmpty())throw new IOException("Verified session, eligible model selection and credit acknowledgement required");
         final long ticket=generation;
         final PlanTokenValidation.Session current=session;
         final java.util.Set<String> models=availableModels;
@@ -140,7 +147,7 @@ final class PlanSignInController implements AutoCloseable {
         });
     }
     synchronized void cancel(){
-        generation++;session=null;pendingExchange=null;exchanging=false;availableModels=java.util.Set.of();failed=false;detail="IDLE";
+        generation++;session=null;pendingExchange=null;exchanging=false;availableModels=java.util.Set.of();solAvailable=false;failed=false;detail="IDLE";
         if(listener!=null){try{listener.close();}catch(IOException ignored){}listener=null;}
     }
     synchronized void clearRegistration(){cancel();retryClientId=null;expectedSubject=null;}

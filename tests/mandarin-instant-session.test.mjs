@@ -24,3 +24,13 @@ test('limits history to last twelve messages',()=>{
  const history=Array.from({length:30},(_,i)=>({role:i%2?'assistant':'user',content:String(i)}))
  const request=prepareInstant(allowed,'lesson',history,'你好');assert.equal(request.input.length,13);assert.equal(request.input[0].content,'18')
 })
+
+test('explicit Sol option still needs both consent gates; no automatic fallback',async()=>{
+ const sol={...allowed,models:['gpt-6.2-sol']};let requests=[]
+ const send=async raw=>{requests.push(JSON.parse(raw));return reply}
+ await assert.rejects(instantTurn({...sol,creditsProtected:false},'lesson',[],'你好',send))
+ await assert.rejects(instantTurn({...sol,consent:false},'lesson',[],'你好',send))
+ assert.equal(requests.length,0)
+ await instantTurn(sol,'lesson',[],'你好',send)
+ assert.equal(requests.length,1);assert.equal(requests[0].model,'gpt-6.2-sol')
+})

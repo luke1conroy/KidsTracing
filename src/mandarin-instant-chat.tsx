@@ -26,13 +26,13 @@ export function InstantChat({verified,models,lesson,send}:{verified:boolean;mode
   try{
    const turn=await instantTurn(gate,lesson,history,answer,send)
    if(active.current&&ticket===generation.current){setExchanges(v=>[...v,{answer,turn,opening}].slice(-30));setText('')}
-  }catch{if(active.current&&ticket===generation.current)setError('Instant reply failed or plan usage is unavailable. Try again manually or continue offline. No paid fallback.')}
+  }catch{if(active.current&&ticket===generation.current)setError('Tutor reply failed or plan usage is unavailable. Try again manually or continue offline. No paid fallback.')}
   finally{pending.current=false;if(active.current)setBusy(false)}
  }
  return <div className="lab-skill">
   <h3>Live Mandarin lesson</h3>
-  {!verified||!models.length?<p>Connect ChatGPT and check Instant models above first. Offline practice is always available.</p>:<>
-   <p>Using ChatGPT plan · Instant only</p>
+  {!verified||!models.length?<p>Connect ChatGPT and check tutor models above first. Offline practice is always available.</p>:<>
+   <p>Using ChatGPT plan · {models[0]==='gpt-6.2-sol'?'GPT-6.2 Sol (Low reasoning)':'Instant'}</p>{models[0]==='gpt-6.2-sol'&&<small>Sol uses plan allowance. No automatic model switching or retries.</small>}
    <a href="https://chatgpt.com/settings/usage" target="_blank" rel="noopener noreferrer">Open ChatGPT Usage settings</a>
    <label><input type="checkbox" disabled={busy} checked={protectedCredits} onChange={e=>setProtectedCredits(e.target.checked)}/> I verified in ChatGPT Usage settings that this app cannot spend purchased credits. If unsure, practise offline.</label>
    <label><input type="checkbox" disabled={busy} checked={consent} onChange={e=>setConsent(e.target.checked)}/> Allow lesson text to be sent to ChatGPT using my plan.</label>

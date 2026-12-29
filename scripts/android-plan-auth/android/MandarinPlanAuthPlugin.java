@@ -56,22 +56,29 @@ public final class MandarinPlanAuthPlugin extends Plugin {
                     value.put("models",new com.getcapacitor.JSArray(new java.util.ArrayList<>(catalogue.instant)));
                     com.getcapacitor.JSArray visible=new com.getcapacitor.JSArray();
                     catalogue.visible.forEach((slug,name)->{JSObject item=new JSObject();item.put("slug",slug);item.put("name",name);visible.put(item);});
-                    value.put("catalogue",visible);call.resolve(value);
+                    value.put("catalogue",visible);value.put("solAvailable",catalogue.instant.isEmpty()&&catalogue.visible.containsKey(PlanInferenceHttp.SOL));call.resolve(value);
                 }
                 public void failed(){call.reject("Model discovery failed. Sign in again or use offline lessons.");}
             });
         }catch(Exception e){call.reject("Verified session required or discovery already running");}
     }
+    @PluginMethod public void selectSol(PluginCall call){
+        try{
+            if(controller==null)throw new IllegalStateException();
+            controller.selectSol(Boolean.TRUE.equals(call.getBoolean("consent")));
+            JSObject value=new JSObject();value.put("models",new com.getcapacitor.JSArray(java.util.Collections.singletonList(PlanInferenceHttp.SOL)));call.resolve(value);
+        }catch(Exception e){call.reject("Sol selection unavailable. Refresh verified model list.");}
+    }
     @PluginMethod public void respond(PluginCall call){
-        if(!Boolean.TRUE.equals(call.getBoolean("consent"))||!Boolean.TRUE.equals(call.getBoolean("creditsProtected"))){call.reject("Explicit reply consent and verified credit settings required");return;}
+        if(!Boolean.TRUE.equals(call.getBoolean("consent"))||!Boolean.TRUE.equals(call.getBoolean("creditsProtected"))){call.reject("Explicit reply consent and credit settings acknowledgement required");return;}
         try{
             if(controller==null)throw new IllegalStateException();
             String raw=call.getString("request");
             controller.respond(raw,true,true,new PlanSignInController.ReplyObserver(){
                 public void complete(String text){JSObject value=new JSObject();value.put("text",text);call.resolve(value);}
-                public void failed(){call.reject("Instant reply unavailable. Check your plan and connection; no paid fallback or automatic retry.");}
+                public void failed(){call.reject("Tutor reply unavailable. Check your plan and connection; no paid fallback or automatic retry.");}
             });
-        }catch(Exception e){call.reject("Verified connection and eligible Instant model required");}
+        }catch(Exception e){call.reject("Verified connection and eligible tutor model required");}
     }
     @PluginMethod public void cancel(PluginCall call){
         if(controller!=null)controller.cancel();
