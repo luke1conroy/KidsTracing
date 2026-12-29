@@ -1,12 +1,9 @@
-import {useEffect,useRef,useState} from 'react'
-import {Capacitor,registerPlugin} from '@capacitor/core'
+import {useState} from 'react'
+import {useLocalMandarinSpeech} from './mandarin-local-speech'
 import {createPlanRequest,parseTutorTurn,type Message,type TutorTurn} from './mandarin-plan-conversation'
 import {TutorAudio} from './mandarin-tutor-audio'
 import {scenarios} from './mandarin-scenarios'
 import {matchesExampleReply} from './mandarin-plan-reply'
-
-type LocalSpeech={available():Promise<{available:boolean}>;checkPermissions():Promise<{microphone:string}>;requestPermissions():Promise<{microphone:string}>;listen():Promise<{transcript:string}>;stop():Promise<void>;cancel():Promise<void>}
-const localSpeech=registerPlugin<LocalSpeech>('LocalMandarinSpeech')
 
 /** Local interaction preview only. Never invokes a provider. */
 export function PlanConversationPreview({lesson}:{lesson:string}){
@@ -19,16 +16,8 @@ export function PlanConversationPreview({lesson}:{lesson:string}){
  const [index,setIndex]=useState(0)
  const [feedback,setFeedback]=useState<'match'|'retry'|'revealed'|null>(null)
  const [matched,setMatched]=useState(0)
- const [speechAvailable,setSpeechAvailable]=useState(false)
- const [speechPhase,setSpeechPhase]=useState<'idle'|'preparing'|'listening'|'finishing'>('idle')
- const speechToken=useRef(0)
- const speechBusy=useRef(false)
- useEffect(()=>{
-  if(Capacitor.getPlatform()!=='android'||!Capacitor.isPluginAvailable('LocalMandarinSpeech'))return
-  let active=true
-  void localSpeech.available().then(r=>{if(active)setSpeechAvailable(r.available)}).catch(()=>{})
-  return()=>{active=false;speechToken.current++;if(speechBusy.current){speechBusy.current=false;void localSpeech.cancel().catch(()=>{})}}
- },[])
+ const speech=useLocalMandarinSpeech()
+ const speechAvailable=speech.available,speechPhase=speech.phase
  const script=scenarios[scenario].turns
  const q=script[index]
  function question(i:number):TutorTurn{
@@ -49,36 +38,13 @@ export function PlanConversationPreview({lesson}:{lesson:string}){
    setFeedback(match?'match':'retry');setError('')
   }catch{setError('Could not prepare the preview reply. Try a shorter answer.')}
  }
- async function speak(){
-  if(!speechAvailable||speechBusy.current||!q||feedback==='match'||feedback==='revealed')return
-  speechBusy.current=true
-  const token=++speechToken.current
-  setSpeechPhase('preparing');setError('');setFeedback(null);setAnswer('')
-  try{
-   let permission=await localSpeech.checkPermissions()
-   if(token!==speechToken.current)return
-   if(permission.microphone!=='granted')permission=await localSpeech.requestPermissions()
-   if(token!==speechToken.current)return
-   if(permission.microphone!=='granted')throw Error('Microphone permission denied. Type your reply instead.')
-   setSpeechPhase('listening')
-   const result=await localSpeech.listen()
-   if(token!==speechToken.current)return
-   setAnswer(result.transcript);check(result.transcript)
-  }catch(e){if(token===speechToken.current)setError(e instanceof Error?e.message:'On-device speech could not finish. Try again or type your reply.')}
-  finally{if(token===speechToken.current){speechBusy.current=false;setSpeechPhase('idle')}}
+ function speak(){
+  if(!speechAvailable||speechPhase!=='idle'||!q||feedback==='match'||feedback==='revealed')return
+  setError('');setFeedback(null);setAnswer('')
+  void speech.start(value=>{setAnswer(value);check(value)},setError)
  }
- async function stopSpeech(){
-  if(speechPhase!=='listening')return
-  setSpeechPhase('finishing')
-  const token=speechToken.current
-  try{await localSpeech.stop()}catch{if(token===speechToken.current)setError('Could not stop listening. Wait for the result or cancel.')}
- }
- async function cancelSpeech(){
-  const token=++speechToken.current
-  setSpeechPhase('finishing')
-  try{await localSpeech.cancel()}catch{}
-  finally{if(token===speechToken.current){speechBusy.current=false;setSpeechPhase('idle');setError('Recognition cancelled.')}}
- }
+ function stopSpeech(){void speech.stop(setError)}
+ function cancelSpeech(){void speech.cancel();setError('Recognition cancelled.')}
  function next(){
   if(!q||!feedback||feedback==='retry')return
   const i=index+1
