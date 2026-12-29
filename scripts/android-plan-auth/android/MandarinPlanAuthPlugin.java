@@ -51,7 +51,13 @@ public final class MandarinPlanAuthPlugin extends Plugin {
         try{
             if(controller==null)throw new IllegalStateException();
             controller.discover(new PlanSignInController.ModelsObserver(){
-                public void complete(java.util.Set<String> models){JSObject value=new JSObject();value.put("models",new com.getcapacitor.JSArray(new java.util.ArrayList<>(models)));call.resolve(value);}
+                public void complete(PlanInferenceHttp.Catalogue catalogue){
+                    JSObject value=new JSObject();
+                    value.put("models",new com.getcapacitor.JSArray(new java.util.ArrayList<>(catalogue.instant)));
+                    com.getcapacitor.JSArray visible=new com.getcapacitor.JSArray();
+                    catalogue.visible.forEach((slug,name)->{JSObject item=new JSObject();item.put("slug",slug);item.put("name",name);visible.put(item);});
+                    value.put("catalogue",visible);call.resolve(value);
+                }
                 public void failed(){call.reject("Model discovery failed. Sign in again or use offline lessons.");}
             });
         }catch(Exception e){call.reject("Verified session required or discovery already running");}

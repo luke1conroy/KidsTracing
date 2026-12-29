@@ -27,7 +27,7 @@ final class PlanSignInController implements AutoCloseable {
     private boolean responding;
     private java.util.Set<String> availableModels=java.util.Set.of();
     interface ReplyObserver { void complete(String text); void failed(); }
-    interface ModelsObserver { void complete(java.util.Set<String> models); void failed(); }
+    interface ModelsObserver { void complete(PlanInferenceHttp.Catalogue catalogue); void failed(); }
     private final String hostId;
     PlanSignInController(Context context){
         this.context=context.getApplicationContext();
@@ -114,12 +114,12 @@ final class PlanSignInController implements AutoCloseable {
         final PlanTokenValidation.Session current=session;
         discovering=true;availableModels=java.util.Set.of();
         worker.execute(()->{
-            java.util.Set<String> result=null;
-            try{result=new PlanInferenceHttp(url->(javax.net.ssl.HttpsURLConnection)url.openConnection()).models(current,true);}catch(Exception ignored){}
+            PlanInferenceHttp.Catalogue result=null;
+            try{result=new PlanInferenceHttp(url->(javax.net.ssl.HttpsURLConnection)url.openConnection()).accountCatalogue(current,true);}catch(Exception ignored){}
             synchronized(this){
                 discovering=false;
                 if(closed||ticket!=generation||current!=session||!"verified".equals(status())||result==null)observer.failed();
-                else {availableModels=java.util.Set.copyOf(result);observer.complete(availableModels);}
+                else {availableModels=result.instant;observer.complete(result);}
             }
         });
     }

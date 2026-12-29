@@ -21,6 +21,7 @@ export function ChatGPTTutor({profile,known,review}:{profile:string;known:string
  const [level,setLevel]=useState(()=>{try{const v=localStorage.getItem(key+':level');return v&&levels.includes(v)?v:levels[0]}catch{return levels[0]}})
  const [minutes,setMinutes]=useState(()=>{try{const n=Number(localStorage.getItem(key+':minutes'));return tutorDurations.some(m=>m===n)?n:5}catch{return 5}})
  const objective=tutorTopics.find(t=>t.name===topic)?.goal??tutorTopics[0].goal
+ const [practiceMode,setPracticeMode]=useState<'ai'|'offline'|'external'>('ai')
  const [tab,setTab]=useState<'practice'|'import'|'review'>(()=>{try{return localStorage.getItem(key+':awaiting')==='1'?'import':'practice'}catch{return 'practice'}})
  useEffect(()=>{try{localStorage.setItem(key+':topic',topic);localStorage.setItem(key+':level',level);localStorage.setItem(key+':minutes',String(minutes))}catch{}},[key,topic,level,minutes])
  function markHandoff(){try{localStorage.setItem(key+':awaiting','1');const existing=readPendingLesson();if(!existing)localStorage.setItem(key+':lesson',JSON.stringify({sessionId:id,lesson:{topic,level,minutes}}))}catch{}setTab('import')}
@@ -69,29 +70,31 @@ export function ChatGPTTutor({profile,known,review}:{profile:string;known:string
  function inspect(value=raw){try{const x=parse(value,id);if(history.some(s=>s.sessionId===x.sessionId))throw Error('Session already saved.');setPreview(x);setStatus('Review the summary before saving.')}catch(e){setPreview(null);setStatus(e instanceof Error?e.message:'Invalid summary.')}}
  function save(){if(!preview||history.some(s=>s.sessionId===preview.sessionId))return;const lesson=readPendingLesson();const next=[{...preview,lesson},...history].slice(0,100);try{localStorage.setItem(key,JSON.stringify(next));setHistory(next);setPreview(null);setRaw('');setStatus('Session saved locally.');setId(newId());setTab('review');try{localStorage.removeItem(key+':awaiting');localStorage.removeItem(key+':lesson')}catch{}}catch{setStatus('Could not save on this device.')}}
  return <section className="lab-card">
- <small className="lab-kicker">CHATGPT · YOUR OWN PLAN</small>
  <h2>Your Mandarin tutor</h2>
- <PlanSignIn lesson={lessonInstructions(topic,level,minutes)}/>
  <p>{history.length} saved sessions · {words.length} words · {queue.length} due for review</p>
  <nav className="lab-actions" aria-label="Tutor activities">
-  {([['practice','1. Practise'],['import','2. Import'],['review','3. Revise']] as const).map(([id,label])=><button key={id} aria-pressed={tab===id} onClick={()=>setTab(id)}>{label}</button>)}
+  {([['practice','Practise'],['import','Import'],['review','Revise']] as const).map(([id,label])=><button key={id} aria-pressed={tab===id} onClick={()=>setTab(id)}>{label}</button>)}
  </nav>
  {tab==='practice'&&<>
-  <h3>Choose today's conversation</h3>
+  <nav className="lab-actions" aria-label="Practice mode">{([['ai','AI tutor'],['offline','Offline speaking'],['external','ChatGPT voice']] as const).map(([id,label])=><button key={id} aria-pressed={practiceMode===id} onClick={()=>setPracticeMode(id)}>{label}</button>)}</nav>
+  {practiceMode==='offline'?<PlanConversationPreview lesson={lessonInstructions(topic,level,minutes)}/>:<>
+  <h3>Choose your lesson</h3>
   {readPendingLesson()&&<div className="lab-skill"><p>A lesson is already awaiting feedback. Import it before starting another.</p><button onClick={()=>setTab('import')}>Return to pending lesson</button><button onClick={()=>{if(window.confirm('Discard this pending lesson? Its summary can no longer be imported.')){try{localStorage.removeItem(key+':awaiting');localStorage.removeItem(key+':lesson')}catch{}setId(newId());setRaw('');setPreview(null);setStatus('Ready for a new lesson.')}}}>Discard pending lesson</button></div>}
-  <div className="lab-skill"><strong>{coverage.covered} / {coverage.total} topics practised at {level.toLowerCase()} level</strong><progress value={coverage.covered} max={coverage.total} aria-label="Topics practised"/><p>Recommended next: {coverage.recommended}</p><button onClick={()=>setTopic(coverage.recommended)}>Choose recommended topic</button><small>Based on saved lesson coverage, not fluency or mastery.</small></div>
-  <div className="lab-skill"><h4>Difficulty recommendation</h4>{progression.nextLevel?<><p>{progression.ready?'You could try '+progression.nextLevel.toLowerCase()+' practice.':'Keep practising at '+level.toLowerCase()+' level.'}</p><p>{progression.covered}/{progressionTargets.topics} topic target · {progression.reviewed}/{progressionTargets.words} distinct reviewed words · {progression.attempts?Math.round(progression.accuracy*100)+'% self-rated recall':'No recall results yet'} (target 80%)</p>{progression.ready&&<button disabled={!!readPendingLesson()} onClick={()=>{if(progression.nextLevel){setLevel(progression.nextLevel);setTopic(topicProgress(history,progression.nextLevel).recommended)}}}>Try {progression.nextLevel}</button>}</>:<p>Continue intermediate practice across new topics and weak vocabulary.</p>}<small>These are adjustable learning suggestions, not certified fluency scores. Vocabulary ratings are self-reported and may include practice at other levels.</small></div>
-  <p>Direct tutor uses Instant text and local audio where available. The separate handoff opens ChatGPT for its own voice.</p>
+  <details><summary>Learning progress and recommendations</summary><div className="lab-skill"><strong>{coverage.covered} / {coverage.total} topics practised at {level.toLowerCase()} level</strong><progress value={coverage.covered} max={coverage.total} aria-label="Topics practised"/><p>Recommended next: {coverage.recommended}</p><button onClick={()=>setTopic(coverage.recommended)}>Choose recommended topic</button><small>Based on saved lesson coverage, not fluency or mastery.</small></div>
+  <div className="lab-skill"><h4>Difficulty recommendation</h4>{progression.nextLevel?<><p>{progression.ready?'You could try '+progression.nextLevel.toLowerCase()+' practice.':'Keep practising at '+level.toLowerCase()+' level.'}</p><p>{progression.covered}/{progressionTargets.topics} topic target · {progression.reviewed}/{progressionTargets.words} distinct reviewed words · {progression.attempts?Math.round(progression.accuracy*100)+'% self-rated recall':'No recall results yet'} (target 80%)</p>{progression.ready&&<button disabled={!!readPendingLesson()} onClick={()=>{if(progression.nextLevel){setLevel(progression.nextLevel);setTopic(topicProgress(history,progression.nextLevel).recommended)}}}>Try {progression.nextLevel}</button>}</>:<p>Continue intermediate practice across new topics and weak vocabulary.</p>}<small>These are adjustable learning suggestions, not certified fluency scores. Vocabulary ratings are self-reported and may include practice at other levels.</small></div></details>
+
   <label>Topic <select value={topic} onChange={e=>setTopic(e.target.value)}>{Array.from(new Set(tutorTopics.map(t=>t.group))).map(g=><optgroup key={g} label={g}>{tutorTopics.filter(t=>t.group===g).map(t=><option key={t.name} value={t.name}>{t.name}{coverage.counts[t.name]>0?' · practised':''}</option>)}</optgroup>)}</select></label>
   <label>Level <select value={level} onChange={e=>setLevel(e.target.value)}>{levels.map(t=><option key={t}>{t}</option>)}</select></label>
   <p>{objective}</p>
   <label>Practice time <select value={minutes} onChange={e=>setMinutes(Number(e.target.value))}>{tutorDurations.map(m=><option key={m} value={m}>{m} minutes</option>)}</select></label>
-  <PlanConversationPreview lesson={lessonInstructions(topic,level,minutes)}/>
+  {practiceMode==='ai'?<PlanSignIn lesson={lessonInstructions(topic,level,minutes)} onOffline={()=>setPracticeMode('offline')}/>:<>
+  <p>Use ChatGPT's own voice in the separate ChatGPT app. Copy the lesson instructions before opening it.</p>
   <label><input type="checkbox" checked={share} onChange={e=>setShare(e.target.checked)}/> Include local learning progress in prompt</label>
   <details><summary>Preview or manually copy tutor instructions</summary><textarea aria-label="Tutor prompt" readOnly rows={8} value={prompt} style={{width:'100%'}}/></details>
   <div className="lab-actions"><button disabled={!!readPendingLesson()} onClick={()=>void copy()}>Copy tutor prompt</button>{typeof navigator.share==='function'&&<button disabled={!!readPendingLesson()} onClick={()=>void sharePrompt()}>Share prompt…</button>}</div>
   <a href="https://chatgpt.com/" target="_blank" rel="noopener noreferrer" onClick={markHandoff}>Open ChatGPT</a>
   <p>Paste the copied instructions in a new ChatGPT conversation and start Voice.</p>
+  </>}</>}
  </>}
  {tab==='import'&&<>
   <h3>Return from your lesson</h3>

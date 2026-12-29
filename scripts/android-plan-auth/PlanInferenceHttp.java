@@ -18,20 +18,37 @@ final class PlanInferenceHttp {
       .enable(DeserializationFeature.FAIL_ON_TRAILING_TOKENS);
     private final PlanTokenHttp.Connector connector;
     PlanInferenceHttp(PlanTokenHttp.Connector connector){this.connector=connector;}
-    static Set<String> instantModels(String raw)throws IOException{
+    static final class Catalogue {
+        final Map<String,String> visible;
+        final Set<String> instant;
+        Catalogue(Map<String,String> visible,Set<String> instant){
+            this.visible=Collections.unmodifiableMap(new LinkedHashMap<>(visible));
+            this.instant=Collections.unmodifiableSet(new LinkedHashSet<>(instant));
+        }
+    }
+    static Catalogue catalogue(String raw)throws IOException{
         JsonNode models=JSON.readTree(raw).path("models");
         if(!models.isArray()||models.size()>1000)throw new IOException("Invalid catalogue");
+        Map<String,String> visible=new LinkedHashMap<>();
         Set<String> result=new LinkedHashSet<>();
         for(JsonNode model:models){
             String slug=model.path("slug").asText(""),name=model.path("display_name").asText("");
-            if("list".equals(model.path("visibility").asText())&&slug.matches("[A-Za-z0-9._-]{1,100}")&&
-               name.matches("(?i).*\\bInstant\\b.*")&&!name.matches("(?i).*\\b(Pro|Thinking|High|Medium)\\b.*"))
-                result.add(slug);
+            if(!"list".equals(model.path("visibility").asText())||!slug.matches("[A-Za-z0-9._-]{1,100}")||name.isBlank()||name.length()>150)continue;
+            if(visible.putIfAbsent(slug,name)!=null)throw new IOException("Ambiguous catalogue entry");
+            // chat-latest is documented as the current ChatGPT Instant alias. Never guess from a generic family name.
+            String label=name+" "+slug.replaceAll("[-_.]"," ");
+            boolean instant="chat-latest".equals(slug)||label.matches("(?i).*\\bInstant\\b.*");
+            boolean reasoning=label.matches("(?i).*\\b(Pro|Thinking|High|Medium|Astra|Reasoning)\\b.*");
+            if(instant&&!reasoning)result.add(slug);
         }
-        return result;
+        return new Catalogue(visible,result);
     }
+    static Set<String> instantModels(String raw)throws IOException{return catalogue(raw).instant;}
     Set<String> models(PlanTokenValidation.Session session,boolean consent)throws IOException{
-        return instantModels(request(MODELS,credential(session,consent),null));
+        return accountCatalogue(session,consent).instant;
+    }
+    Catalogue accountCatalogue(PlanTokenValidation.Session session,boolean consent)throws IOException{
+        return catalogue(request(MODELS,credential(session,consent),null));
     }
     String respond(PlanTokenValidation.Session session,boolean consent,String raw,Set<String> available)throws IOException{
         String token=credential(session,consent);
@@ -42,7 +59,7 @@ final class PlanInferenceHttp {
            !input.path("instructions").isTextual()||input.path("instructions").asText().length()>5000)
             throw new IOException("Invalid tutor request");
         ObjectNode body=JSON.createObjectNode();
-        body.put("model",input.path("model").asText());body.put("store",false);body.put("stream",true);
+        body.put("model",input.path("model").asText());body.put("store",false);body.put("stream",true);body.put("max_output_tokens",512);
         body.put("instructions",input.path("instructions").asText());
         var messages=body.putArray("input");
         for(JsonNode m:input.path("input")){
@@ -68,6 +85,7 @@ final class PlanInferenceHttp {
                 data.append(line.substring(5).stripLeading());
             }
             if(data.length()==0)continue;
+            if("[DONE]".equals(data.toString())){if(!done)throw new IOException("Premature stream terminator");continue;}
             if(done)throw new IOException("Unexpected event after completion");
             JsonNode n=JSON.readTree(data.toString());String type=n.path("type").asText();
             if("response.failed".equals(type)||"response.incomplete".equals(type)||"error".equals(type)){
