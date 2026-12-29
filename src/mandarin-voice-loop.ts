@@ -1,0 +1,22 @@
+/** Explicit foreground turn-taking. No inference retry, silence or empty transcript submission. */
+export type VoiceLoopPorts<T>={
+ speak:(turn:T,signal:AbortSignal)=>Promise<void>
+ listen:(signal:AbortSignal)=>Promise<string>
+ reply:(transcript:string)=>Promise<T|null>
+}
+export async function runVoiceLoop<T>(initial:T,ports:VoiceLoopPorts<T>,signal:AbortSignal,maxReplies=20):Promise<'paused'|'silence'|'limit'>{
+ let turn=initial
+ for(let count=0;count<=maxReplies;count++){
+  if(signal.aborted)return 'paused'
+  await ports.speak(turn,signal)
+  if(signal.aborted)return 'paused'
+  if(count===maxReplies)return 'limit'
+  const transcript=(await ports.listen(signal)).trim()
+  if(signal.aborted)return 'paused'
+  if(!transcript)return 'silence'
+  const next=await ports.reply(transcript)
+  if(signal.aborted||next===null)return 'paused'
+  turn=next
+ }
+ return 'limit'
+}

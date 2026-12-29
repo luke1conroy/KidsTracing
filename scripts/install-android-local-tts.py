@@ -58,3 +58,20 @@ if "android.speech.RecognitionService" not in xml:
 if "android.permission.RECORD_AUDIO" not in xml:
     xml = xml.replace("</manifest>", '    <uses-permission android:name="android.permission.RECORD_AUDIO" />\n</manifest>', 1)
 manifest.write_text(xml)
+
+# Local CosyVoice uses only an explicit USB/loopback connection. Do not enable global cleartext.
+cosy = Path("scripts/android-local-tts/LocalCosyVoicePlugin.java").read_text()
+activity.with_name("LocalCosyVoicePlugin.java").write_text(cosy.replace("__PACKAGE__", package.group(1)))
+registered = activity.read_text()
+if "registerPlugin(LocalCosyVoicePlugin.class)" not in registered:
+    activity.write_text(registered.replace("registerPlugin(LocalMandarinVoicePlugin.class);",
+        "registerPlugin(LocalMandarinVoicePlugin.class);\n        registerPlugin(LocalCosyVoicePlugin.class);", 1))
+xml = manifest.read_text()
+if "android:networkSecurityConfig=" in xml and 'android:networkSecurityConfig="@xml/mandarin_loopback_security"' not in xml:
+    raise SystemExit("Existing network security config requires manual merge")
+if "android:networkSecurityConfig=" not in xml:
+    xml = xml.replace("<application", '<application android:networkSecurityConfig="@xml/mandarin_loopback_security"', 1)
+    manifest.write_text(xml)
+security = root / "res/xml/mandarin_loopback_security.xml"
+security.parent.mkdir(parents=True, exist_ok=True)
+security.write_text('<network-security-config><base-config cleartextTrafficPermitted="false"/><domain-config cleartextTrafficPermitted="true"><domain includeSubdomains="false">127.0.0.1</domain></domain-config></network-security-config>\n')

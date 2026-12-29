@@ -1,6 +1,8 @@
 package __PACKAGE__;
 
 import android.os.Bundle;
+import android.content.Intent;
+import android.provider.Settings;
 import android.os.Handler;
 import android.os.Looper;
 import android.speech.tts.TextToSpeech;
@@ -25,6 +27,7 @@ public class LocalMandarinVoicePlugin extends Plugin {
     private String utterance;
     private String pendingText;
     private boolean slow;
+    private boolean pendingCheck;
     private final Runnable timeout = () -> {
         if (engine != null) engine.stop();
         fail("Device voice timed out. Try again.");
@@ -35,7 +38,7 @@ public class LocalMandarinVoicePlugin extends Plugin {
     private void fail(String message) {
         main.removeCallbacks(timeout);
         PluginCall call = pending;
-        pending = null; utterance = null; pendingText = null;
+        pending = null; utterance = null; pendingText = null; pendingCheck = false;
         if (call != null) call.reject(message);
     }
 
@@ -81,6 +84,15 @@ public class LocalMandarinVoicePlugin extends Plugin {
         }));
     }
 
+    private void finishCheck(boolean available) {
+        main.removeCallbacks(timeout);
+        PluginCall call = pending;
+        pending = null; pendingCheck = false; pendingText = null; utterance = null;
+        if (call != null) {
+            JSObject result = new JSObject(); result.put("available", available); call.resolve(result);
+        }
+    }
+
     private void startPending() {
         if (!ready || pending == null || engine == null) return;
         try {
@@ -92,14 +104,50 @@ public class LocalMandarinVoicePlugin extends Plugin {
             }
             if (selected == null || engine.setVoice(selected) != TextToSpeech.SUCCESS
                     || !isLocalMandarin(engine.getVoice()) || !selected.getName().equals(engine.getVoice().getName())) {
-                fail("No installed offline Mandarin (China) voice. Install Chinese speech data in Android text-to-speech settings.");
+                if (pendingCheck) finishCheck(false);
+                else fail("No installed offline Mandarin (China) voice. Install Chinese speech data in Android text-to-speech settings.");
                 return;
             }
+            if (pendingCheck) { finishCheck(true); return; }
             engine.setSpeechRate(slow ? 0.72f : 0.90f);
             utterance = UUID.randomUUID().toString();
             if (engine.speak(pendingText, TextToSpeech.QUEUE_FLUSH, new Bundle(), utterance) != TextToSpeech.SUCCESS)
                 fail("Could not start offline device voice.");
         } catch (Exception ex) { fail("Offline Mandarin voice unavailable."); }
+    }
+
+    @PluginMethod public void checkVoice(PluginCall call) {
+        main.post(() -> {
+            if (destroyed || pending != null) { call.reject("Voice is busy or unavailable."); return; }
+            // Refresh the engine's voice catalogue after a user installs data.
+            if (engine != null) { engine.shutdown(); engine = null; }
+            ready = false;
+            pending = call; pendingCheck = true;
+            main.postDelayed(timeout, 15000);
+            try { initialize(); }
+            catch (Exception ex) { fail("Android speech engine unavailable."); }
+        });
+    }
+
+    @PluginMethod public void installVoiceData(PluginCall call) {
+        main.post(() -> {
+            if (destroyed || pending != null) { call.reject("Voice is busy or unavailable."); return; }
+            try {
+                Intent install = new Intent(TextToSpeech.Engine.ACTION_INSTALL_TTS_DATA);
+                String selected = engine == null ? null : engine.getDefaultEngine();
+                if (selected != null) install.setPackage(selected);
+                try { getActivity().startActivity(install); }
+                catch (Exception unavailable) {
+                    getActivity().startActivity(new Intent(TextToSpeech.Engine.ACTION_INSTALL_TTS_DATA));
+                }
+                JSObject result = new JSObject(); result.put("installer", true); call.resolve(result);
+            } catch (Exception unavailable) {
+                try {
+                    getActivity().startActivity(new Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS));
+                    JSObject result = new JSObject(); result.put("installer", false); call.resolve(result);
+                } catch (Exception ex) { call.reject("Open Android Settings and search for text-to-speech to install Chinese (China)."); }
+            }
+        });
     }
 
     @PluginMethod public void speak(PluginCall call) {

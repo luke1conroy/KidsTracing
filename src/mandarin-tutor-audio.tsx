@@ -1,30 +1,83 @@
 import {useEffect,useRef,useState} from 'react'
 import {Capacitor,registerPlugin} from '@capacitor/core'
-import {canPronounce,playPronunciation,stopPronunciation} from './pronunciation'
-const localVoice=registerPlugin<{speak(options:{text:string;slow:boolean}):Promise<void>;stop():Promise<void>}>('LocalMandarinVoice')
+import {canPronounce,playLessonClip,stopPronunciation} from './pronunciation'
+const localVoice=registerPlugin<{speak(options:{text:string;slow:boolean}):Promise<void>;stop():Promise<void>;checkVoice():Promise<{available:boolean}>;installVoiceData():Promise<{installer:boolean}>}>('LocalMandarinVoice')
 const android=Capacitor.getPlatform()==='android'
-export function TutorAudio({text}:{text:string}){
+const cosyVoice=registerPlugin<{check(options:{token:string}):Promise<{available:boolean}>;speak(options:{token:string;text:string;slow:boolean}):Promise<{audio:string}>;stop():Promise<void>}>('LocalCosyVoice')
+export async function checkCosyVoice(token:string,signal?:AbortSignal){
+ if(!android||!Capacitor.isPluginAvailable('LocalCosyVoice')||!token.trim())return false
+ const abort=()=>{void cosyVoice.stop().catch(()=>{})};signal?.addEventListener('abort',abort,{once:true})
+ try{return !signal?.aborted&&(await cosyVoice.check({token:token.trim()})).available}
+ finally{signal?.removeEventListener('abort',abort)}
+}
+export async function checkTutorVoice(){
+ if(!android||!Capacitor.isPluginAvailable('LocalMandarinVoice'))return false
+ return (await localVoice.checkVoice()).available
+}
+export async function openTutorVoiceInstaller(){
+ if(!android)throw Error('Voice setup requires Android.')
+ return localVoice.installVoiceData()
+}
+export async function stopTutorVoice(){
+ stopPronunciation()
+ if(android)await Promise.all([localVoice.stop().catch(()=>{}),cosyVoice.stop().catch(()=>{})])
+}
+/** Resolves only after audio playback finishes; never opens the microphone over tutor speech. */
+export async function speakTutorText(text:string,signal:AbortSignal,slow=false,cosyToken?:string){
+ if(signal.aborted)return
+ if(cosyToken!==undefined){
+  if(!cosyToken.trim())throw Error('Enter the local CosyVoice pairing code.')
+  const abort=()=>{void cosyVoice.stop().catch(()=>{})}
+  signal.addEventListener('abort',abort,{once:true})
+  try{
+   const {audio}=await cosyVoice.speak({token:cosyToken.trim(),text,slow})
+   if(signal.aborted)return
+   if(typeof audio!=='string'||audio.length>4000000)throw Error('Invalid local CosyVoice audio.')
+   await playCosyWav(audio,signal)
+  }finally{signal.removeEventListener('abort',abort)}
+  return
+ }
+ if(canPronounce(text,'zh')){
+  const clip=slow&&canPronounce(text+' [slow]','zh')?text+' [slow]':text
+  if(await playLessonClip(clip,'zh',signal)||signal.aborted)return
+  // Fall back to the installed offline voice only, not a network voice.
+ }
+ if(!android)throw Error('No bundled recording for this phrase.')
+ const abort=()=>{void stopTutorVoice()}
+ signal.addEventListener('abort',abort,{once:true})
+ try{
+  if(!signal.aborted)await localVoice.speak({text,slow})
+ }finally{signal.removeEventListener('abort',abort)}
+}
+function playCosyWav(base64:string,signal:AbortSignal):Promise<void>{
+ return new Promise((resolve,reject)=>{
+  if(signal.aborted){resolve();return}
+  const audio=new Audio('data:audio/wav;base64,'+base64)
+  let done=false
+  const settle=(ok:boolean)=>{if(done)return;done=true;clearTimeout(timer);signal.removeEventListener('abort',cancel);audio.onended=null;audio.onerror=null;audio.pause();if(ok)resolve();else reject(Error('Local CosyVoice audio could not play.'))}
+  const cancel=()=>settle(true)
+  const timer=setTimeout(()=>settle(false),60000)
+  signal.addEventListener('abort',cancel,{once:true})
+  audio.onended=()=>settle(true);audio.onerror=()=>settle(false)
+  void audio.play().catch(()=>settle(false))
+ })
+}
+export function TutorAudio({text,cosyToken}:{text:string;cosyToken?:string}){
  const recorded=canPronounce(text,'zh')
  const [status,setStatus]=useState('')
- const sequence=useRef(0)
- useEffect(()=>()=>{sequence.current++;stopPronunciation();if(android)void localVoice.stop().catch(()=>{})},[text])
+ const owner=useRef<AbortController|null>(null)
+ useEffect(()=>()=>{owner.current?.abort();owner.current=null},[text])
  async function play(slow:boolean){
-  const turn=++sequence.current
-  setStatus('')
-  stopPronunciation()
-  try{
-   if(android)await localVoice.stop().catch(()=>{})
-   if(turn!==sequence.current)return
-   if(recorded){
-    const clip=slow&&canPronounce(text+' [slow]','zh')?text+' [slow]':text
-    if(!await playPronunciation(clip,'zh')&&turn===sequence.current)setStatus('Recording could not play.')
-   }else if(android){
-    setStatus('Using installed device voice (not CosyVoice).')
-    await localVoice.speak({text,slow})
-    if(turn===sequence.current)setStatus('')
-   }
-  }catch(e){if(turn===sequence.current)setStatus(e instanceof Error?e.message:'Offline device voice unavailable. Check Android text-to-speech settings.')}
+  owner.current?.abort()
+  const run=new AbortController();owner.current=run;setStatus('')
+  try{await speakTutorText(text,run.signal,slow,cosyToken)}
+  catch(e){if(!run.signal.aborted)setStatus(e instanceof Error?e.message:'Offline device voice unavailable. Check Android text-to-speech settings.')}
+  finally{if(owner.current===run)owner.current=null}
+ }
+ async function install(){
+  try{const r=await openTutorVoiceInstaller();setStatus(r.installer?'Install Chinese (China), then return and tap Listen.':'In Settings, find text-to-speech and install Chinese (China).')}
+  catch{setStatus('Open Android Settings and search for text-to-speech. Install Chinese (China).')}
  }
  if(!recorded&&!android)return <small>Recording not available for this phrase.</small>
- return <div><button onClick={()=>void play(false)}>{recorded?'Listen to recording':'Listen · device voice'}</button>{(!recorded||canPronounce(text+' [slow]','zh'))&&<button onClick={()=>void play(true)}>Slow</button>}{status&&<p role="status">{status}</p>}</div>
+ return <div><button onClick={()=>void play(false)}>{cosyToken!==undefined?'Listen · local CosyVoice':recorded?'Listen to recording':'Listen · offline device voice'}</button>{(cosyToken!==undefined||!recorded||canPronounce(text+' [slow]','zh'))&&<button onClick={()=>void play(true)}>Slow</button>}{status&&<p role="status">{status}</p>}{status&&android&&cosyToken===undefined&&<button onClick={()=>void install()}>Install Mandarin voice</button>}</div>
 }

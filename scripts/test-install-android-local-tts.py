@@ -29,6 +29,7 @@ class InstallerTests(unittest.TestCase):
         plugin.parent.mkdir(parents=True)
         shutil.copyfile(PLUGIN, plugin)
         shutil.copyfile(PLUGIN.with_name('LocalMandarinSpeechPlugin.java'), plugin.with_name('LocalMandarinSpeechPlugin.java'))
+        shutil.copyfile(PLUGIN.with_name('LocalCosyVoicePlugin.java'), plugin.with_name('LocalCosyVoicePlugin.java'))
 
     def install(self):
         return subprocess.run([sys.executable, str(SCRIPT)], cwd=self.root, capture_output=True, text=True)
@@ -39,6 +40,11 @@ class InstallerTests(unittest.TestCase):
         self.assertLess(text.index("registerPlugin"), text.index("super.onCreate"))
         self.assertEqual(text.count("registerPlugin(LocalMandarinSpeechPlugin.class)"), 1)
         self.assertLess(text.index("registerPlugin(LocalMandarinSpeechPlugin.class)"), text.index("super.onCreate"))
+        self.assertEqual(text.count("registerPlugin(LocalCosyVoicePlugin.class)"), 1)
+        self.assertLess(text.index("registerPlugin(LocalCosyVoicePlugin.class)"), text.index("super.onCreate"))
+        security = ET.parse(self.root / "android/app/src/main/res/xml/mandarin_loopback_security.xml").getroot()
+        self.assertEqual(security.find("base-config").get("cleartextTrafficPermitted"), "false")
+        self.assertEqual(security.find("domain-config/domain").text, "127.0.0.1")
         speech = self.activity.with_name("LocalMandarinSpeechPlugin.java").read_text()
         self.assertIn("package " + PACKAGE + ";", speech)
         self.assertIn("createOnDeviceSpeechRecognizer", speech)
