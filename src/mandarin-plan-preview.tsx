@@ -2,44 +2,75 @@ import {useState} from 'react'
 import {createPlanRequest,parseTutorTurn,type Message,type TutorTurn} from './mandarin-plan-conversation'
 import {TutorAudio} from './mandarin-tutor-audio'
 import {scenarios} from './mandarin-scenarios'
+import {matchesExampleReply} from './mandarin-plan-reply'
 
 /** Local interaction preview only. Never invokes a provider. */
 export function PlanConversationPreview({lesson}:{lesson:string}){
  const [active,setActive]=useState(false)
+ const [scenario,setScenario]=useState(0)
  const [history,setHistory]=useState<Message[]>([])
  const [answer,setAnswer]=useState('')
  const [turn,setTurn]=useState<TutorTurn|null>(null)
  const [error,setError]=useState('')
  const [index,setIndex]=useState(0)
- const script=scenarios[0].turns
+ const [feedback,setFeedback]=useState<'match'|'retry'|'revealed'|null>(null)
+ const [matched,setMatched]=useState(0)
+ const script=scenarios[scenario].turns
+ const q=script[index]
  function question(i:number):TutorTurn{
   const q=script[i]
   return parseTutorTurn(JSON.stringify({mandarin:q.prompt,pinyin:q.pinyin,english:q.meaning,correction:''}))
  }
- function start(){setActive(true);setHistory([{role:'assistant',content:JSON.stringify(question(0))}]);setTurn(question(0));setIndex(0);setAnswer('');setError('')}
- function send(){
-  if(!active||!answer.trim()||index>=script.length)return
+ function start(){
+  const initial=question(0)
+  setActive(true);setHistory([{role:'assistant',content:JSON.stringify(initial)}]);setTurn(initial);setIndex(0)
+  setAnswer('');setError('');setFeedback(null);setMatched(0)
+ }
+ function check(){
+  if(!active||!q||!answer.trim()||feedback==='match'||feedback==='revealed')return
   try{
-   // Exercise the same bounded request builder; deliberately discard the request.
+   // Exercise the bounded builder; deliberately discard the request.
    createPlanRequest({sharing:true,models:['local-preview']},'local-preview',lesson,history,answer.trim())
-   const q=script[index]
-   const feedback='Example reply: '+q.choices[q.correct]+' · '+q.replyPinyin+'. '+q.note
-   const next=index+1
-   const reply=next<script.length?question(next):parseTutorTurn(JSON.stringify({mandarin:'练习结束了。',pinyin:'Liànxí jiéshù le.',english:'Practice is finished.',correction:''}))
-   reply.correction=feedback
-   setHistory([...history,{role:'user',content:answer.trim()},{role:'assistant',content:JSON.stringify(reply)}])
-   setTurn(reply);setIndex(next);setAnswer('');setError('')
+   const match=matchesExampleReply(q,answer)
+   setFeedback(match?'match':'retry');setError('')
   }catch{setError('Could not prepare the preview reply. Try a shorter answer.')}
  }
+ function next(){
+  if(!q||!feedback||feedback==='retry')return
+  const i=index+1
+  const reply=i<script.length?question(i):parseTutorTurn(JSON.stringify({mandarin:'练习结束了。',pinyin:'Liànxí jiéshù le.',english:'Practice is finished.',correction:''}))
+  setHistory([...history,{role:'user',content:feedback==='match'?answer.trim():'(Example revealed)'},{role:'assistant',content:JSON.stringify(reply)}])
+  if(feedback==='match')setMatched(n=>n+1)
+  setTurn(reply);setIndex(i);setAnswer('');setFeedback(null);setError('')
+ }
+ function close(){setActive(false);setHistory([]);setTurn(null);setAnswer('');setError('');setFeedback(null)}
  return <div className="lab-skill">
   <h3>In-app conversation preview</h3>
-  <p>Offline scripted demonstration of the future tutor interface. Uses a fixed home dialogue, not AI; your answers are not evaluated or sent anywhere.</p>
+  <p>Practise a scripted conversation offline. This checks example replies, not open-ended AI responses or pronunciation. No replies are sent by the app.</p>
+  <label>Offline role-play<select value={scenario} disabled={active} onChange={e=>setScenario(Number(e.target.value))}>{scenarios.map((s,i)=><option key={s.title} value={i}>{s.title}</option>)}</select></label>
   {!active?<button onClick={start}>Try conversation preview</button>:<>
-   <p>{Math.min(index+1,script.length)} / {script.length} practice turns</p>
-   {history.filter(m=>m.role==='user').map((m,i)=><p key={i}><strong>You:</strong> {m.content}</p>)}
-   {turn&&<div className="lab-bubble"><p lang="zh-Hans" className="lab-hanzi">{turn.mandarin}</p><p className="lab-pinyin">{turn.pinyin}</p><p>{turn.english}</p>{turn.correction&&<p>{turn.correction}</p>}<TutorAudio text={turn.mandarin}/></div>}
-   {index<script.length?<><label>Your reply<textarea rows={2} maxLength={2000} value={answer} onChange={e=>setAnswer(e.target.value)}/></label><button disabled={!answer.trim()} onClick={send}>Send practice reply</button></>:<p>Preview complete. No AI request made.</p>}
-   <button onClick={start}>Restart preview</button><button onClick={()=>{setActive(false);setHistory([]);setTurn(null);setAnswer('');setError('')}}>Close preview</button>
+   <p>{q?'Turn '+(index+1)+' / '+script.length:'Conversation complete'}</p>
+   <progress value={index} max={script.length} aria-label="Completed conversation turns"/>
+   {history.slice(0,-1).map((m,i)=>{
+    if(m.role==='user')return <p key={i}><strong>You:</strong> {m.content}</p>
+    const previous=parseTutorTurn(m.content)
+    return <div key={i}><p lang="zh-Hans">{previous.mandarin}</p><p className="lab-pinyin">{previous.pinyin}</p><p>{previous.english}</p></div>
+   })}
+   {turn&&<div className="lab-bubble"><p lang="zh-Hans" className="lab-hanzi">{turn.mandarin}</p><p className="lab-pinyin">{turn.pinyin}</p><p>{turn.english}</p><TutorAudio text={turn.mandarin}/></div>}
+   {q?<>
+    <p>Reply in Mandarin: <strong>{q.reply}</strong></p>
+    <label>Your reply<textarea rows={2} maxLength={2000} value={answer} disabled={feedback==='match'||feedback==='revealed'} onChange={e=>{setAnswer(e.target.value);setFeedback(null);setError('')}} placeholder="Type Chinese characters or tone-marked pinyin"/></label>
+    <small>You can also use your keyboard's Mandarin dictation, if installed. Keyboard speech processing depends on your device settings.</small>
+    {feedback!=='match'&&feedback!=='revealed'&&<div className="lab-actions"><button disabled={!answer.trim()} onClick={check}>Check reply</button><button onClick={()=>setFeedback('revealed')}>Show example</button></div>}
+    {feedback&&<div className="lab-bubble lab-feedback" role="status">
+     <strong>{feedback==='match'?'✓ Matches the example!':feedback==='retry'?'Different from the example. Try again.':'Example reply'}</strong>
+     {feedback==='retry'&&<p>Other valid Mandarin replies may exist. This preview checks the provided example only.</p>}
+     <p lang="zh-Hans" className="lab-hanzi">{q.choices[q.correct]}</p><p className="lab-pinyin">{q.replyPinyin}</p><p>{q.note}</p>
+     <TutorAudio text={q.choices[q.correct]}/>
+     {feedback==='retry'?<button onClick={()=>{setAnswer('');setFeedback(null)}}>Try again</button>:<button className="lab-primary" onClick={next}>{index+1===script.length?'Finish':'Continue'}</button>}
+    </div>}
+   </>:<p>{matched} / {script.length} example replies matched before moving on. No AI request made.</p>}
+   <div className="lab-actions"><button onClick={start}>Restart preview</button><button onClick={close}>Choose another dialogue</button></div>
   </>}
   {error&&<p role="status">{error}</p>}
  </div>
