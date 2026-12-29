@@ -1,6 +1,7 @@
 import {useEffect,useState} from 'react'
 import {Capacitor,registerPlugin} from '@capacitor/core'
 import {InstantChat} from './mandarin-instant-chat'
+import {kokoroAvailable} from './mandarin-kokoro'
 type ModelLabel={slug:string;name:string}
 type State={status:'disconnected'|'pending'|'verified'|'failed';detail?:string;hasRegistration?:boolean}
 const auth=registerPlugin<{status():Promise<State>;begin(options:{consent:boolean}):Promise<State>;finishSignIn(options:{consent:boolean}):Promise<State>;probeNetwork():Promise<{code:string}>;cancel():Promise<State>;clearRegistration():Promise<State>;discoverModels(options:{consent:boolean}):Promise<{models:string[];catalogue:ModelLabel[];solAvailable:boolean}>;selectSol(options:{consent:boolean}):Promise<{models:string[]}>;respond(options:{consent:boolean;creditsProtected:boolean;request:string}):Promise<{text:string}>}>('MandarinPlanAuth')
@@ -80,13 +81,13 @@ export function PlanSignIn({lesson,onOffline}:{lesson:string;onOffline:()=>void}
   {status==='verified'&&<>
    {(!models||!models.length)&&<button className="lab-primary" disabled={busy} onClick={()=>void discover()}>{busy?'Checking…':'Check tutor availability'}</button>}
    {models!==null&&!models.length&&<div className="lab-bubble"><strong>Instant is not available for this connection.</strong>{solAvailable?<><p>GPT-6.2 Sol is available with low reasoning. It may use your plan allowance. Select it explicitly; no other model will be chosen automatically.</p><button className="lab-primary" disabled={busy} onClick={()=>void selectSol()}>Use GPT-6.2 Sol · Low</button></>:<p>No eligible alternative was found.</p>}<button onClick={onOffline}>Start offline speaking</button></div>}
-   {models?.length?<InstantChat verified={true} models={models} lesson={lesson} send={async request=>(await auth.respond({consent:true,creditsProtected:true,request})).text}/>:null}
    <details><summary>Connection and model details</summary><p>Your session is held in memory and ends when the app closes.</p>
     <button disabled={busy} onClick={()=>void discover()}>Refresh model list</button>
     {catalogue.length>0&&<ul>{catalogue.map(m=><li key={m.slug}>{m.name} ({m.slug}){models?.includes(m.slug)?' · Selected':solAvailable&&m.slug==='gpt-6.2-sol'?' · Low reasoning option':' · Not selected'}</li>)}</ul>}
     <button disabled={busy} onClick={()=>void cancel()}>Clear local session</button><small>Local clear does not revoke the remote registration.</small>
    </details>
   </>}
+  {(kokoroAvailable()||(status==='verified'&&!!models?.length))&&<InstantChat verified={status==='verified'} models={status==='verified'?models??[]:[]} lesson={lesson} send={async request=>{if(status!=='verified'||!models?.length)throw Error('Connect and choose an eligible tutor model first.');return (await auth.respond({consent:true,creditsProtected:true,request})).text}}/>}
   {status!=='verified'&&<button onClick={onOffline}>Practise offline instead</button>}
   {message&&<p role="status">{message}</p>}
  </div>

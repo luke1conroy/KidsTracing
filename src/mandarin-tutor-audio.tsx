@@ -1,6 +1,7 @@
 import {useEffect,useRef,useState} from 'react'
 import {Capacitor,registerPlugin} from '@capacitor/core'
 import {canPronounce,playLessonClip,stopPronunciation} from './pronunciation'
+import {speakKokoro,stopKokoro} from './mandarin-kokoro'
 const localVoice=registerPlugin<{speak(options:{text:string;slow:boolean}):Promise<void>;stop():Promise<void>;checkVoice():Promise<{available:boolean}>;installVoiceData():Promise<{installer:boolean}>}>('LocalMandarinVoice')
 const android=Capacitor.getPlatform()==='android'
 const cosyVoice=registerPlugin<{check(options:{token:string}):Promise<{available:boolean}>;speak(options:{token:string;text:string;slow:boolean}):Promise<{audio:string}>;stop():Promise<void>}>('LocalCosyVoice')
@@ -20,11 +21,12 @@ export async function openTutorVoiceInstaller(){
 }
 export async function stopTutorVoice(){
  stopPronunciation()
- if(android)await Promise.all([localVoice.stop().catch(()=>{}),cosyVoice.stop().catch(()=>{})])
+ if(android)await Promise.all([localVoice.stop().catch(()=>{}),cosyVoice.stop().catch(()=>{}),stopKokoro()])
 }
 /** Resolves only after audio playback finishes; never opens the microphone over tutor speech. */
-export async function speakTutorText(text:string,signal:AbortSignal,slow=false,cosyToken?:string){
+export async function speakTutorText(text:string,signal:AbortSignal,slow=false,cosyToken?:string,kokoroSid?:number){
  if(signal.aborted)return
+ if(kokoroSid!==undefined){await speakKokoro(text,kokoroSid,signal,slow);return}
  if(cosyToken!==undefined){
   if(!cosyToken.trim())throw Error('Enter the local CosyVoice pairing code.')
   const abort=()=>{void cosyVoice.stop().catch(()=>{})}
@@ -62,7 +64,7 @@ function playCosyWav(base64:string,signal:AbortSignal):Promise<void>{
   void audio.play().catch(()=>settle(false))
  })
 }
-export function TutorAudio({text,cosyToken}:{text:string;cosyToken?:string}){
+export function TutorAudio({text,cosyToken,kokoroSid}:{text:string;cosyToken?:string;kokoroSid?:number}){
  const recorded=canPronounce(text,'zh')
  const [status,setStatus]=useState('')
  const owner=useRef<AbortController|null>(null)
@@ -70,7 +72,7 @@ export function TutorAudio({text,cosyToken}:{text:string;cosyToken?:string}){
  async function play(slow:boolean){
   owner.current?.abort()
   const run=new AbortController();owner.current=run;setStatus('')
-  try{await speakTutorText(text,run.signal,slow,cosyToken)}
+  try{await speakTutorText(text,run.signal,slow,cosyToken,kokoroSid)}
   catch(e){if(!run.signal.aborted)setStatus(e instanceof Error?e.message:'Offline device voice unavailable. Check Android text-to-speech settings.')}
   finally{if(owner.current===run)owner.current=null}
  }
@@ -79,5 +81,5 @@ export function TutorAudio({text,cosyToken}:{text:string;cosyToken?:string}){
   catch{setStatus('Open Android Settings and search for text-to-speech. Install Chinese (China).')}
  }
  if(!recorded&&!android)return <small>Recording not available for this phrase.</small>
- return <div><button onClick={()=>void play(false)}>{cosyToken!==undefined?'Listen · local CosyVoice':recorded?'Listen to recording':'Listen · offline device voice'}</button>{(cosyToken!==undefined||!recorded||canPronounce(text+' [slow]','zh'))&&<button onClick={()=>void play(true)}>Slow</button>}{status&&<p role="status">{status}</p>}{status&&android&&cosyToken===undefined&&<button onClick={()=>void install()}>Install Mandarin voice</button>}</div>
+ return <div><button onClick={()=>void play(false)}>{kokoroSid!==undefined?'Listen · local Kokoro':cosyToken!==undefined?'Listen · local CosyVoice':recorded?'Listen to recording':'Listen · offline device voice'}</button>{(kokoroSid!==undefined||cosyToken!==undefined||!recorded||canPronounce(text+' [slow]','zh'))&&<button onClick={()=>void play(true)}>Slow</button>}{status&&<p role="status">{status}</p>}{status&&android&&cosyToken===undefined&&kokoroSid===undefined&&<button onClick={()=>void install()}>Install Mandarin voice</button>}</div>
 }
