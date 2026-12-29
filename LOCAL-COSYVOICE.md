@@ -10,8 +10,15 @@ Choose **Offline Android Mandarin voice**. Use **Install Mandarin voice** to ins
 
 The existing build uses the public CosyVoice-300M-SFT checkpoint with the built-in Mandarin female speaker. This mode synthesizes arbitrary tutor sentences on your computer using the same model, rather than a paid provider or a prerecorded phrase. It requires the computer to be running and connected to the phone. The model is not embedded in the Android APK. Native Android model deployment, latency and pronunciation quality for dynamic sentences still need physical-device testing.
 
-1. Install the upstream [CosyVoice](https://github.com/FunAudioLLM/CosyVoice) environment, using the same pinned checkout and local model installation as `.github/workflows/cosyvoice-preview.yml`. Use a Python 3.10 environment on Linux/WSL or another supported upstream setup. Download `FunAudioLLM/CosyVoice-300M-SFT` locally before running the service. No API key is required.
-2. Run from the KidsTracing repository inside that environment:
+1. On a supported Linux/WSL environment, you can use the provided setup helper (Python 3.10, git, ffmpeg and sox/libsox-dev prerequisites):
+
+   ```bash
+   bash scripts/setup-cosyvoice-local.sh setup
+   bash scripts/setup-cosyvoice-local.sh run
+   ```
+
+   Or manually install the upstream [CosyVoice](https://github.com/FunAudioLLM/CosyVoice) environment, using the same pinned checkout and local model installation as `.github/workflows/cosyvoice-preview.yml`. Use a Python 3.10 environment on Linux/WSL or another supported upstream setup. Download `FunAudioLLM/CosyVoice-300M-SFT` locally before running the service. No API key is required.
+2. If using the manual install instead of the helper, run from the KidsTracing repository inside that environment:
 
    ```bash
    python scripts/cosyvoice-local-server.py /path/to/CosyVoice /path/to/CosyVoice/pretrained_models/CosyVoice-300M-SFT
