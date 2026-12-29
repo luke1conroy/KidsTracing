@@ -1,7 +1,7 @@
 """Decode the upstream bilingual model's actual speech fixture, never user audio."""
 from pathlib import Path
 import re, sys, wave
-import numpy as np
+from array import array
 import sherpa_onnx
 
 root=Path(sys.argv[1])
@@ -14,12 +14,14 @@ recognizer=sherpa_onnx.OnlineRecognizer.from_transducer(
 )
 with wave.open(str(root/'test_wavs/0.wav'),'rb') as wav:
     assert wav.getsampwidth()==2 and wav.getnchannels()==1 and wav.getframerate()==16000
-    pcm=np.frombuffer(wav.readframes(wav.getnframes()),dtype='<i2').astype(np.float32)/32768
+    samples=array('h',wav.readframes(wav.getnframes()))
+    if sys.byteorder!='little': samples.byteswap()
+    pcm=[v/32768.0 for v in samples]
 stream=recognizer.create_stream()
 for i in range(0,len(pcm),1600):
     stream.accept_waveform(16000,pcm[i:i+1600])
     while recognizer.is_ready(stream):recognizer.decode_stream(stream)
-stream.accept_waveform(16000,np.zeros(8000,dtype=np.float32))
+stream.accept_waveform(16000,[0.0]*8000)
 stream.input_finished()
 while recognizer.is_ready(stream):recognizer.decode_stream(stream)
 text=recognizer.get_result(stream)
