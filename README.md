@@ -1,3 +1,7 @@
+## Architecture and developer guide
+
+[Architecture, technology choices, use cases, Mermaid sequence diagrams and decisions](docs/ARCHITECTURE.md) — current offline app, Python build pipeline, Capacitor native bridge, experimental ChatGPT Instant connection and proposed SQLite migration. This guide distinguishes implemented features from planned or unverified capabilities. The earlier Azure/paid API tutor is paused.
+
 ## Latest verified Android previews
 
 - **[CosyVoice Android APK ZIP — 22 December](https://github.com/luke1conroy/KidsTracing/actions/runs/51014281163/artifacts/17531577095)** — includes adaptive conversation progress and replacement offline voices; device and pronunciation acceptance pending.
