@@ -111,7 +111,13 @@ jobs:
         if: github.ref == 'refs/heads/experiment/kokoro-on-device'
         run: |
           curl --fail --location --retry 3 https://github.com/k2-fsa/sherpa-onnx/releases/download/v2.0.4/sherpa-onnx-2.0.4.aar -o /tmp/sherpa-onnx.aar
-          python scripts/install-android-kokoro.py .voice-model/kokoro-multi-lang-v1_1 /tmp/sherpa-onnx.aar
+          model=sherpa-onnx-streaming-zipformer-small-bilingual-zh-en-2023-02-16
+          curl --fail --location --retry 3 "https://github.com/k2-fsa/sherpa-onnx/releases/download/asr-models/${model}.tar.bz2" -o /tmp/bilingual-asr.tar.bz2
+          echo '2b7c63322b32e5e0f2526043a1103366119ca58dd615cd7105a37c01db9553d7  /tmp/bilingual-asr.tar.bz2' | sha256sum -c -
+          mkdir -p .voice-model
+          tar -xjf /tmp/bilingual-asr.tar.bz2 -C .voice-model "$model/encoder-epoch-99-avg-1.int8.onnx" "$model/decoder-epoch-99-avg-1.onnx" "$model/joiner-epoch-99-avg-1.int8.onnx" "$model/tokens.txt" "$model/test_wavs/0.wav"
+          python scripts/test-bilingual-asr.py ".voice-model/$model"
+          python scripts/install-android-kokoro.py .voice-model/kokoro-multi-lang-v1_1 /tmp/sherpa-onnx.aar ".voice-model/$model"
       - name: Cache generated Android Gradle dependencies
         uses: actions/cache@v4
         with:
@@ -133,9 +139,24 @@ jobs:
             sleep "$delay"
           done
           exit 1
+      - name: Verify experimental APK contains both local voice models
+        if: github.ref == 'refs/heads/experiment/kokoro-on-device'
+        run: |
+          python - <<'PY'
+          import zipfile
+          from pathlib import Path
+          apk=Path('android/app/build/outputs/apk/debug/app-debug.apk')
+          with zipfile.ZipFile(apk) as z:
+              names=set(z.namelist())
+              for name in ['assets/kokoro-zh/model.onnx','assets/bilingual-asr/encoder-epoch-99-avg-1.int8.onnx','assets/bilingual-asr/decoder-epoch-99-avg-1.onnx','assets/bilingual-asr/joiner-epoch-99-avg-1.int8.onnx','assets/bilingual-asr/tokens.txt','lib/arm64-v8a/libsherpa-onnx-jni.so']:
+                  assert name in names, name
+              assert not any(n.startswith('lib/x86') for n in names)
+              assert z.testzip() is None
+          print('Verified bundled voice models and ARM libraries:',apk.stat().st_size)
+          PY
       - uses: actions/upload-artifact@v4
         with:
-          name: ${{ github.ref == 'refs/heads/experiment/kokoro-on-device' && 'Mandarin-Lab-Kokoro-experiment' || 'KidsTracing-MandarinLab-debug' }}
+          name: ${{ github.ref == 'refs/heads/experiment/kokoro-on-device' && 'Mandarin-Lab-Voice-Lesson-experiment' || 'KidsTracing-MandarinLab-debug' }}
           path: android/app/build/outputs/apk/debug/app-debug.apk
           if-no-files-found: error
           retention-days: 14

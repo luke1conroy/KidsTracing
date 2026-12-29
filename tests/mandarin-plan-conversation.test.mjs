@@ -27,3 +27,4 @@ test('malformed or overlong tutor turns are rejected',()=>{
  assert.throws(()=>parseTutorTurn(JSON.stringify({...turn,mandarin:'你'.repeat(201)})))
  assert.deepEqual(parseTutorTurn(JSON.stringify(turn)),turn)
 })
+test('spoken tutor addresses learner meaning and models corrections aloud',()=>{const r=createPlanRequest(connection,'available-model','Lesson objective: tea',[],'Could you say that in Chinese?');assert.match(r.instructions,/specific detail/);assert.match(r.instructions,/SPOKEN Mandarin/);assert.match(r.instructions,/Chinese or English/);assert.match(r.instructions,/lesson objective/i);assert.equal(r.store,false)})

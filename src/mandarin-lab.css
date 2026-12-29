@@ -163,3 +163,30 @@
 .lab-speaking-mission progress{display:block;height:10px;margin-top:8px}
 .lab-speaking-check{background:#e8f4ec;border:1px solid #c6dfd0;border-radius:16px;padding:14px;margin:16px 0}
 .lab-speaking-check p{font-size:.85rem;margin:0}
+
+/* Focused voice lesson: the current exchange, not configuration panels. */
+.mandarin-lab .lab-voice-lesson{display:grid;gap:12px;margin:12px 0}
+.lab-voice-stage{min-width:0;background:#fff;border:1px solid #d5e6de;border-radius:22px;padding:17px 12px;text-align:center}
+.lab-voice-header{display:flex;justify-content:space-between;align-items:center;font-size:.73rem;font-weight:800;letter-spacing:.07em;color:#536c65}
+.lab-voice-orb{display:grid;place-items:center;margin:26px auto 20px;width:104px;height:104px;border-radius:50%;background:#146c58;color:#fff;box-shadow:0 0 0 10px #dfefe8,0 0 0 18px #f0f7f3;font-size:2.9rem;font-weight:700}
+.lab-voice-orb.listening{background:#126b55;box-shadow:0 0 0 12px #aee4cd,0 0 0 22px #e4f6ed}
+.lab-voice-orb.speaking{background:#1b5775;box-shadow:0 0 0 12px #c9e6f4,0 0 0 22px #eff7fa}
+.lab-voice-orb.thinking,.lab-voice-orb.checking{background:#647b73}
+.lab-voice-phase{display:block;font-size:1.15rem;line-height:1.4;margin:0 auto 6px}
+.lab-voice-helper{font-size:.92rem;color:#536c65;margin:6px auto 12px;max-width:28rem}
+.lab-voice-current{padding:14px 12px;background:#eaf5ee;border-radius:15px;text-align:left;margin:16px 0 12px;overflow-wrap:anywhere}
+.lab-voice-current p{margin:5px 0}
+.lab-voice-current .lab-voice-learner{font-size:.86rem;color:#536c65;padding-bottom:8px;border-bottom:1px solid #d0e0d7}
+.lab-voice-current .lab-hanzi{font-size:clamp(23px,6.6vw,32px);line-height:1.42}
+.lab-voice-current .lab-pinyin{font-size:clamp(18px,5vw,24px)}
+.lab-voice-correction{border-top:1px solid #d0e0d7;padding-top:8px;font-size:.93rem}
+.lab-voice-controls{display:flex;gap:8px;margin:10px 0}
+.lab-voice-controls button{flex:1}
+.mandarin-lab .lab-voice-secondary{border:0;background:transparent;color:var(--lab-muted);font-size:.85rem;margin:4px 0}
+.lab-voice-warning{color:#8b442a;background:#fff4ea;border-radius:12px;padding:10px;text-align:left}
+.lab-voice-consent,.lab-voice-settings{background:#f4f8f6;padding:12px;border:1px solid #dce8e2;border-radius:14px;font-size:.9rem}
+.lab-voice-consent label{display:flex;align-items:flex-start;gap:10px;margin:12px 0}
+.lab-voice-consent input{flex:0 0 18px;width:18px;height:18px;margin-top:3px}
+.lab-voice-settings summary{font-weight:700;cursor:pointer}
+.lab-voice-stage details{text-align:left;margin-top:12px}
+@media(min-width:380px){.lab-voice-stage{padding:20px 16px}.lab-voice-orb{width:120px;height:120px}}

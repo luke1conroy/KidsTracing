@@ -1,0 +1,9 @@
+Mandarin Lab experimental bundled speech recognition.
+Sherpa-ONNX runtime / k2-fsa, Apache 2.0: https://github.com/k2-fsa/sherpa-onnx
+Bilingual small streaming Zipformer model, converted from the model credited to pfluo and the Sherpa project:
+https://k2-fsa.github.io/sherpa/onnx/pretrained_models/online-transducer/zipformer-transducer-models.html
+https://huggingface.co/csukuangfj/sherpa-ncnn-streaming-zipformer-small-bilingual-zh-en-2023-02-16
+https://huggingface.co/pfluo/k2fsa-zipformer-bilingual-zh-en-t
+Source asset: https://github.com/k2-fsa/sherpa-onnx/releases/download/asr-models/sherpa-onnx-streaming-zipformer-small-bilingual-zh-en-2023-02-16.tar.bz2
+Archive SHA-256: 2b7c63322b32e5e0f2526043a1103366119ca58dd615cd7105a37c01db9553d7
+Only selected inference artifacts are bundled, not example recordings or the training dataset.

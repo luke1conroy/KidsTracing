@@ -13,7 +13,7 @@ export function parse(raw:string,id?:string):Summary{
  if(x?.version!==1||typeof x.sessionId!=='string'||!/^session-[a-z0-9-]+$/.test(x.sessionId)|| (id&&x.sessionId!==id)||!Array.isArray(x.vocabulary)||x.vocabulary.length>30||!x.vocabulary.every((v:any)=>v&&valid(v.hanzi)&&valid(v.pinyin)&&valid(v.english))||!Array.isArray(x.corrections)||x.corrections.length>30||!x.corrections.every(valid))throw Error('Invalid summary or session ID.')
  return {version:1,sessionId:x.sessionId,vocabulary:x.vocabulary.map((v:any)=>({hanzi:v.hanzi,pinyin:v.pinyin,english:v.english})),corrections:x.corrections,lesson:readLesson(x.lesson)}
 }
-export function ChatGPTTutor({profile,known,review}:{profile:string;known:string[];review:string[]}){
+export function ChatGPTTutor({profile,known,review,onGuided}:{profile:string;known:string[];review:string[];onGuided?:()=>void}){
  const key='mandarinlab:chatgpt:v1:'+profile
  const [history,setHistory]=useState<Summary[]>(()=>{try{const x=JSON.parse(localStorage.getItem(key)??'[]');return Array.isArray(x)?x.slice(0,100).map(v=>parse(JSON.stringify(v))):[]}catch{return []}})
  const [topic,setTopic]=useState(()=>{try{const v=localStorage.getItem(key+':topic');return v&&topics.includes(v)?v:topics[0]}catch{return topics[0]}})
@@ -21,8 +21,9 @@ export function ChatGPTTutor({profile,known,review}:{profile:string;known:string
  const [level,setLevel]=useState(()=>{try{const v=localStorage.getItem(key+':level');return v&&levels.includes(v)?v:levels[0]}catch{return levels[0]}})
  const [minutes,setMinutes]=useState(()=>{try{const n=Number(localStorage.getItem(key+':minutes'));return tutorDurations.some(m=>m===n)?n:5}catch{return 5}})
  const objective=tutorTopics.find(t=>t.name===topic)?.goal??tutorTopics[0].goal
+ const [lessonActive,setLessonActive]=useState(false)
  const [practiceMode,setPracticeMode]=useState<'ai'|'offline'|'external'>('ai')
- const [tab,setTab]=useState<'practice'|'import'|'review'>(()=>{try{return localStorage.getItem(key+':awaiting')==='1'?'import':'practice'}catch{return 'practice'}})
+ const [tab,setTab]=useState<'practice'|'import'|'review'>('practice')
  useEffect(()=>{try{localStorage.setItem(key+':topic',topic);localStorage.setItem(key+':level',level);localStorage.setItem(key+':minutes',String(minutes))}catch{}},[key,topic,level,minutes])
  function markHandoff(){try{localStorage.setItem(key+':awaiting','1');const existing=readPendingLesson();if(!existing)localStorage.setItem(key+':lesson',JSON.stringify({sessionId:id,lesson:{topic,level,minutes}}))}catch{}setTab('import')}
  function readPendingLesson(){try{const x=JSON.parse(localStorage.getItem(key+':lesson')??'null');return x?.sessionId===id?readLesson(x.lesson):undefined}catch{return undefined}}
@@ -68,17 +69,24 @@ export function ChatGPTTutor({profile,known,review}:{profile:string;known:string
   catch{setStatus('In the same ChatGPT conversation, say: Finish and return my JSON session summary.')}
  }
  function inspect(value=raw){try{const x=parse(value,id);if(history.some(s=>s.sessionId===x.sessionId))throw Error('Session already saved.');setPreview(x);setStatus('Review the summary before saving.')}catch(e){setPreview(null);setStatus(e instanceof Error?e.message:'Invalid summary.')}}
+ function saveLive(result:{replies:number;corrections:string[]}){
+  if(result.replies<1)return
+  const completed:Summary={version:1,sessionId:newId(),vocabulary:[],corrections:result.corrections.map(c=>c.trim().slice(0,500)).filter(Boolean).slice(0,30),lesson:readLesson({topic,level,minutes})}
+  const next=[completed,...history].slice(0,100)
+  try{localStorage.setItem(key,JSON.stringify(next));setHistory(next);setStatus('Voice lesson saved locally · '+result.replies+' replies.')}catch{setStatus('Could not save this lesson on the phone.')}
+ }
  function save(){if(!preview||history.some(s=>s.sessionId===preview.sessionId))return;const lesson=readPendingLesson();const next=[{...preview,lesson},...history].slice(0,100);try{localStorage.setItem(key,JSON.stringify(next));setHistory(next);setPreview(null);setRaw('');setStatus('Session saved locally.');setId(newId());setTab('review');try{localStorage.removeItem(key+':awaiting');localStorage.removeItem(key+':lesson')}catch{}}catch{setStatus('Could not save on this device.')}}
  return <section className="lab-card">
- <h2>Your Mandarin tutor</h2>
- <p>{history.length} saved sessions · {words.length} words · {queue.length} due for review</p>
+ <h2>{lessonActive?'Your Mandarin lesson':'Talk with your Mandarin tutor'}</h2>
+ {!lessonActive&&<><p>{history.length} saved sessions · {words.length} words · {queue.length} due for review</p>
  <nav className="lab-actions" aria-label="Tutor activities">
   {([['practice','Practise'],['import','Import'],['review','Revise']] as const).map(([id,label])=><button key={id} aria-pressed={tab===id} onClick={()=>setTab(id)}>{label}</button>)}
- </nav>
+ </nav></>}
  {tab==='practice'&&<>
-  <nav className="lab-actions" aria-label="Practice mode">{([['ai','AI tutor'],['offline','Offline speaking'],['external','ChatGPT voice']] as const).map(([id,label])=><button key={id} aria-pressed={practiceMode===id} onClick={()=>setPracticeMode(id)}>{label}</button>)}</nav>
+  {!lessonActive&&<details className="lab-voice-settings"><summary>Other practice modes</summary><nav className="lab-actions" aria-label="Practice mode">{([['ai','AI tutor'],['offline','Offline speaking'],['external','ChatGPT voice']] as const).map(([id,label])=><button key={id} aria-pressed={practiceMode===id} onClick={()=>setPracticeMode(id)}>{label}</button>)}</nav>{onGuided&&<button onClick={onGuided}>Offline guided dialogues</button>}</details>}
   {practiceMode==='offline'?<PlanConversationPreview lesson={lessonInstructions(topic,level,minutes)}/>:<>
-  <h3>Choose your lesson</h3>
+  <div className="lab-game-strip"><strong>{topic}</strong><span>{level} · {minutes} min</span></div>
+  {!lessonActive&&<details className="lab-voice-settings"><summary>Change lesson topic or level</summary>
   {readPendingLesson()&&<div className="lab-skill"><p>A lesson is already awaiting feedback. Import it before starting another.</p><button onClick={()=>setTab('import')}>Return to pending lesson</button><button onClick={()=>{if(window.confirm('Discard this pending lesson? Its summary can no longer be imported.')){try{localStorage.removeItem(key+':awaiting');localStorage.removeItem(key+':lesson')}catch{}setId(newId());setRaw('');setPreview(null);setStatus('Ready for a new lesson.')}}}>Discard pending lesson</button></div>}
   <details><summary>Learning progress and recommendations</summary><div className="lab-skill"><strong>{coverage.covered} / {coverage.total} topics practised at {level.toLowerCase()} level</strong><progress value={coverage.covered} max={coverage.total} aria-label="Topics practised"/><p>Recommended next: {coverage.recommended}</p><button onClick={()=>setTopic(coverage.recommended)}>Choose recommended topic</button><small>Based on saved lesson coverage, not fluency or mastery.</small></div>
   <div className="lab-skill"><h4>Difficulty recommendation</h4>{progression.nextLevel?<><p>{progression.ready?'You could try '+progression.nextLevel.toLowerCase()+' practice.':'Keep practising at '+level.toLowerCase()+' level.'}</p><p>{progression.covered}/{progressionTargets.topics} topic target · {progression.reviewed}/{progressionTargets.words} distinct reviewed words · {progression.attempts?Math.round(progression.accuracy*100)+'% self-rated recall':'No recall results yet'} (target 80%)</p>{progression.ready&&<button disabled={!!readPendingLesson()} onClick={()=>{if(progression.nextLevel){setLevel(progression.nextLevel);setTopic(topicProgress(history,progression.nextLevel).recommended)}}}>Try {progression.nextLevel}</button>}</>:<p>Continue intermediate practice across new topics and weak vocabulary.</p>}<small>These are adjustable learning suggestions, not certified fluency scores. Vocabulary ratings are self-reported and may include practice at other levels.</small></div></details>
@@ -87,7 +95,8 @@ export function ChatGPTTutor({profile,known,review}:{profile:string;known:string
   <label>Level <select value={level} onChange={e=>setLevel(e.target.value)}>{levels.map(t=><option key={t}>{t}</option>)}</select></label>
   <p>{objective}</p>
   <label>Practice time <select value={minutes} onChange={e=>setMinutes(Number(e.target.value))}>{tutorDurations.map(m=><option key={m} value={m}>{m} minutes</option>)}</select></label>
-  {practiceMode==='ai'?<PlanSignIn lesson={lessonInstructions(topic,level,minutes)} onOffline={()=>setPracticeMode('offline')}/>:<>
+  </details>}
+  {practiceMode==='ai'?<PlanSignIn lesson={lessonInstructions(topic,level,minutes)} onOffline={()=>setPracticeMode('offline')} onLessonActive={setLessonActive} onLessonComplete={saveLive}/>:<>
   <p>Use ChatGPT's own voice in the separate ChatGPT app. Copy the lesson instructions before opening it.</p>
   <label><input type="checkbox" checked={share} onChange={e=>setShare(e.target.checked)}/> Include local learning progress in prompt</label>
   <details><summary>Preview or manually copy tutor instructions</summary><textarea aria-label="Tutor prompt" readOnly rows={8} value={prompt} style={{width:'100%'}}/></details>

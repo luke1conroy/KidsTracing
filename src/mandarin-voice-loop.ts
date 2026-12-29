@@ -1,8 +1,11 @@
-/** Explicit foreground turn-taking. No inference retry, silence or empty transcript submission. */
+/** Foreground turn-taking. No inference retry, silence or empty transcript submission.
+ * A local silence retry gives a learner thinking time without spending a model turn.
+ */
 export type VoiceLoopPorts<T>={
  speak:(turn:T,signal:AbortSignal)=>Promise<void>
  listen:(signal:AbortSignal)=>Promise<string>
  reply:(transcript:string)=>Promise<T|null>
+ silence?:()=>void
 }
 export async function runVoiceLoop<T>(initial:T,ports:VoiceLoopPorts<T>,signal:AbortSignal,maxReplies=20):Promise<'paused'|'silence'|'limit'>{
  let turn=initial
@@ -11,7 +14,13 @@ export async function runVoiceLoop<T>(initial:T,ports:VoiceLoopPorts<T>,signal:A
   await ports.speak(turn,signal)
   if(signal.aborted)return 'paused'
   if(count===maxReplies)return 'limit'
-  const transcript=(await ports.listen(signal)).trim()
+  let transcript=(await ports.listen(signal)).trim()
+  if(signal.aborted)return 'paused'
+  if(!transcript&&ports.silence){
+   ports.silence()
+   if(signal.aborted)return 'paused'
+   transcript=(await ports.listen(signal)).trim()
+  }
   if(signal.aborted)return 'paused'
   if(!transcript)return 'silence'
   const next=await ports.reply(transcript)

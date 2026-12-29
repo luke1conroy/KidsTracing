@@ -31,3 +31,8 @@ test('errors propagate without automatically retrying',async()=>{
  await assert.rejects(runVoiceLoop('first',{speak:async()=>{},listen:async()=> 'hello',reply:async()=>{calls++;throw Error('quota')}},new AbortController().signal))
  assert.equal(calls,1)
 })
+test('one local silence extension waits without model retry, then speaks next response',async()=>{
+ let listens=0,replies=0,silences=0;const state=await runVoiceLoop('initial',{speak:async()=>{},listen:async()=>++listens===1?'':'我想喝水',reply:async answer=>{assert.equal(answer,'我想喝水');replies++;return 'next'},silence:()=>{silences++}},new AbortController().signal,1)
+ assert.equal(state,'limit');assert.equal(listens,2);assert.equal(replies,1);assert.equal(silences,1)
+})
+test('repeated local silence cannot submit inference or spin forever',async()=>{let listens=0,replies=0;const state=await runVoiceLoop('initial',{speak:async()=>{},listen:async()=>{listens++;return ''},reply:async()=>{replies++;return 'next'},silence:()=>{}},new AbortController().signal);assert.equal(state,'silence');assert.equal(listens,2);assert.equal(replies,0)})
