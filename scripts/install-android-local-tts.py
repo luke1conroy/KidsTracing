@@ -1,4 +1,4 @@
-"""Install the preview-only native plugin after Capacitor generates Android."""
+"""Install local speech plugins after Capacitor generates Android."""
 from pathlib import Path
 import re
 
@@ -33,6 +33,14 @@ if "registerPlugin(LocalMandarinVoicePlugin.class)" not in original:
     if count != 1:
         raise SystemExit("Generated MainActivity changed; inspect before modifying")
     activity.write_text(updated)
+# The preceding voice registration guarantees a recognised activity shape.
+speech = Path("scripts/android-local-tts/LocalMandarinSpeechPlugin.java").read_text()
+activity.with_name("LocalMandarinSpeechPlugin.java").write_text(speech.replace("__PACKAGE__", package.group(1)))
+registered = activity.read_text()
+if "registerPlugin(LocalMandarinSpeechPlugin.class)" not in registered:
+    registered = registered.replace("registerPlugin(LocalMandarinVoicePlugin.class);",
+        "registerPlugin(LocalMandarinVoicePlugin.class);\n        registerPlugin(LocalMandarinSpeechPlugin.class);", 1)
+    activity.write_text(registered)
 manifest = root / "AndroidManifest.xml"
 xml = manifest.read_text()
 if "android.intent.action.TTS_SERVICE" not in xml:
@@ -42,3 +50,11 @@ if "android.intent.action.TTS_SERVICE" not in xml:
     else:
         xml = xml.replace("</manifest>", "    <queries>" + query + "</queries>\n</manifest>", 1)
     manifest.write_text(xml)
+
+xml = manifest.read_text()
+if "android.speech.RecognitionService" not in xml:
+    query = '<intent><action android:name="android.speech.RecognitionService" /></intent>'
+    xml = xml.replace("</queries>", query + "\n</queries>", 1)
+if "android.permission.RECORD_AUDIO" not in xml:
+    xml = xml.replace("</manifest>", '    <uses-permission android:name="android.permission.RECORD_AUDIO" />\n</manifest>', 1)
+manifest.write_text(xml)

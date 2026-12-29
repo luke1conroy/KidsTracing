@@ -28,6 +28,7 @@ class InstallerTests(unittest.TestCase):
         plugin = self.root / "scripts/android-local-tts/LocalMandarinVoicePlugin.java"
         plugin.parent.mkdir(parents=True)
         shutil.copyfile(PLUGIN, plugin)
+        shutil.copyfile(PLUGIN.with_name('LocalMandarinSpeechPlugin.java'), plugin.with_name('LocalMandarinSpeechPlugin.java'))
 
     def install(self):
         return subprocess.run([sys.executable, str(SCRIPT)], cwd=self.root, capture_output=True, text=True)
@@ -36,12 +37,20 @@ class InstallerTests(unittest.TestCase):
         text = self.activity.read_text()
         self.assertEqual(text.count("registerPlugin(LocalMandarinVoicePlugin.class)"), 1)
         self.assertLess(text.index("registerPlugin"), text.index("super.onCreate"))
+        self.assertEqual(text.count("registerPlugin(LocalMandarinSpeechPlugin.class)"), 1)
+        self.assertLess(text.index("registerPlugin(LocalMandarinSpeechPlugin.class)"), text.index("super.onCreate"))
+        speech = self.activity.with_name("LocalMandarinSpeechPlugin.java").read_text()
+        self.assertIn("package " + PACKAGE + ";", speech)
+        self.assertIn("createOnDeviceSpeechRecognizer", speech)
+        self.assertNotIn("createSpeechRecognizer(", speech)
         plugin = self.activity.with_name("LocalMandarinVoicePlugin.java").read_text()
         self.assertIn("package " + PACKAGE + ";", plugin)
         self.assertNotIn("__PACKAGE__", plugin)
         root = ET.parse(self.manifest).getroot()
         actions = root.findall("./queries/intent/action")
         self.assertEqual(sum(a.get("{http://schemas.android.com/apk/res/android}name") == ACTION for a in actions), 1)
+        self.assertEqual(sum(a.get("{http://schemas.android.com/apk/res/android}name") == "android.speech.RecognitionService" for a in actions), 1)
+        self.assertEqual(sum(a.get("{http://schemas.android.com/apk/res/android}name") == "android.permission.RECORD_AUDIO" for a in root.findall("uses-permission")), 1)
 
     def test_capacitor_9_preserves_edge_to_edge_and_is_idempotent(self):
         first = self.install()
