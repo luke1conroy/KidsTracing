@@ -27,6 +27,20 @@ public final class PlanInferenceHttpTest {
         String done="data: {\"type\":\"response.completed\"}\n\n";
         check(PlanInferenceHttp.completedText(delta+done).equals("你好"));
         check(PlanInferenceHttp.completedText(delta+done+"data: [DONE]\n\n").equals("你好"));
+        check(PlanInferenceHttp.decodeTutorResponse("Text/Event-Stream; charset=utf-8",delta+done,null).equals("你好"));
+        check(PlanInferenceHttp.decodeTutorResponse(null,delta+done,null).equals("你好"));
+        check(PlanInferenceHttp.decodeTutorResponse("text/plain",delta+done,null).equals("你好"));
+        check(PlanInferenceHttp.decodeTutorResponse("application/json",delta+done,null).equals("你好"));
+        check(PlanInferenceHttp.decodeTutorResponse("application/octet-stream",delta+done,null).equals("你好"));
+        try{PlanInferenceHttp.decodeTutorResponse("application/json","{\"error\":{\"code\":\"subscription_sharing_usage_limit_exceeded\",\"message\":\"private\"}}",null);throw new AssertionError();}
+        catch(PlanAuthFailure e){check(e.code.equals("TUTOR_HTTP_200_ERROR_subscription_sharing_usage_limit_exceeded"));}
+        try{PlanInferenceHttp.decodeTutorResponse("application/json","{\"object\":\"response\",\"status\":\"completed\"}",null);throw new AssertionError();}
+        catch(PlanAuthFailure e){check(e.code.equals("TUTOR_CONTENT_JSON_RESPONSE_COMPLETED"));}
+        try{PlanInferenceHttp.decodeTutorResponse("text/html",delta+done,null);throw new AssertionError();}
+        catch(PlanAuthFailure e){check(e.code.equals("TUTOR_CONTENT_HTML"));}
+        try{PlanInferenceHttp.decodeTutorResponse("text/plain","not an event",null);throw new AssertionError();}
+        catch(PlanAuthFailure e){check(e.code.equals("TUTOR_CONTENT_TYPE_PLAIN"));}
+        rejects(delta+"not an SSE field\n\n"+done);
         rejects(delta+"data: [DONE]\n\n");
         rejects(delta);rejects(delta+done+delta);
         rejects(delta+"data: {\"type\":\"response.failed\",\"response\":{\"error\":{\"code\":\"subscription_sharing_usage_limit_exceeded\"}}}\n\n");

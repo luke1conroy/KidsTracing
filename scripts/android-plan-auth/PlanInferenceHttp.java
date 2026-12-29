@@ -55,7 +55,7 @@ final class PlanInferenceHttp {
         String token=credential(session,consent);
         String body;
         try{body=JSON.writeValueAsString(requestBody(raw,available));}catch(IOException e){throw new PlanAuthFailure("TUTOR_INVALID_REQUEST");}
-        return completedText(request(RESPONSES,token,body));
+        return request(RESPONSES,token,body);
     }
     static ObjectNode requestBody(String raw,Set<String> available)throws IOException{
         if(raw==null||raw.length()>64000)throw new IOException("Invalid tutor request");
@@ -110,18 +110,58 @@ final class PlanInferenceHttp {
         if(e instanceof com.fasterxml.jackson.core.JsonProcessingException)return "TUTOR_INVALID_STREAM";
         return "TUTOR_CONNECTION";
     }
+    // Classify headers without exposing arbitrary server-controlled strings.
+    static String mediaKind(String header){
+        if(header==null||header.isBlank())return "MISSING";
+        String mime=header.split(";",2)[0].trim().toLowerCase(Locale.ROOT);
+        if("text/event-stream".equals(mime))return "SSE";
+        if("application/json".equals(mime)||mime.endsWith("+json"))return "JSON";
+        if("text/plain".equals(mime))return "PLAIN";
+        if("application/octet-stream".equals(mime))return "BINARY";
+        if("text/html".equals(mime)||"application/xhtml+xml".equals(mime))return "HTML";
+        return "OTHER";
+    }
+    static String decodeTutorResponse(String header,String raw,String requestId)throws IOException{
+        String kind=mediaKind(header);
+        String clean=raw.startsWith("\uFEFF")?raw.substring(1):raw;
+        String start=clean.stripLeading();
+        if("HTML".equals(kind)||start.startsWith("<"))throw new PlanAuthFailure("TUTOR_CONTENT_HTML");
+        if(start.startsWith("{")||start.startsWith("[")){
+            // A 200 JSON error is not successful streaming inference. Preserve the error shape, not its text.
+            try{
+                JsonNode n=JSON.readTree(start);
+                if(n!=null&&(n.path("error").isObject()||n.has("detail")))
+                    throw new PlanAuthFailure(httpDiagnostic(200,start,requestId));
+                if(n!=null&&"error".equals(n.path("type").asText()))
+                    throw new PlanAuthFailure(errorCode("TUTOR_HTTP_200_ERROR",n));
+                if(n!=null&&"response".equals(n.path("object").asText()))
+                    throw new PlanAuthFailure("TUTOR_CONTENT_JSON_RESPONSE_"+("completed".equals(n.path("status").asText())?"COMPLETED":"OTHER"));
+            }catch(PlanAuthFailure e){throw e;}catch(IOException ignored){}
+            throw new PlanAuthFailure("TUTOR_CONTENT_JSON_UNEXPECTED");
+        }
+        // Some transports label SSE as plain text/binary or omit the media type. Accept only real SSE frames.
+        if(start.startsWith("data:")||start.startsWith("event:")||start.startsWith(":")||start.startsWith("id:")||start.startsWith("retry:"))
+            return completedText(clean);
+        throw new PlanAuthFailure("TUTOR_CONTENT_TYPE_"+kind);
+    }
     static String completedText(String raw)throws IOException{
         StringBuilder text=new StringBuilder();boolean done=false;
-        for(String event:raw.replace("\r\n","\n").split("\n\n")){
+        for(String event:raw.replace("\r\n","\n").replace("\r","\n").split("\n\n")){
             StringBuilder data=new StringBuilder();
-            for(String line:event.split("\n"))if(line.startsWith("data:")){
-                if(data.length()>0)data.append('\n');
-                data.append(line.substring(5).stripLeading());
+            for(String line:event.split("\n")){
+                if(line.startsWith("data:")){
+                    if(data.length()>0)data.append('\n');
+                    data.append(line.substring(5).stripLeading());
+                }else if(!line.isEmpty()&&!line.startsWith(":")&&!line.startsWith("event:")&&!line.startsWith("id:")&&!line.startsWith("retry:")){
+                    throw new PlanAuthFailure("TUTOR_INVALID_STREAM");
+                }
             }
             if(data.length()==0)continue;
             if("[DONE]".equals(data.toString())){if(!done)throw new PlanAuthFailure("TUTOR_STREAM_INTERRUPTED");continue;}
             if(done)throw new PlanAuthFailure("TUTOR_INVALID_STREAM");
-            JsonNode n=JSON.readTree(data.toString());String type=n.path("type").asText();
+            JsonNode n=JSON.readTree(data.toString());
+            if(n==null||!n.isObject()||!n.path("type").isTextual())throw new PlanAuthFailure("TUTOR_INVALID_STREAM");
+            String type=n.path("type").asText();
             if("response.failed".equals(type)||"response.incomplete".equals(type)||"error".equals(type)){
                 if("response.incomplete".equals(type)){
                     String reason=n.path("response").path("incomplete_details").path("reason").asText("");
@@ -135,7 +175,11 @@ final class PlanInferenceHttp {
                 if(!n.path("delta").isTextual())throw new PlanAuthFailure("TUTOR_INVALID_STREAM");
                 text.append(n.path("delta").asText());if(text.length()>12000)throw new PlanAuthFailure("TUTOR_OUTPUT_LIMIT");
             }
-            if("response.completed".equals(type))done=true;
+            if("response.completed".equals(type)){
+                JsonNode status=n.path("response").path("status");
+                if(!status.isMissingNode()&&!"completed".equals(status.asText()))throw new PlanAuthFailure("TUTOR_INVALID_STREAM");
+                done=true;
+            }
         }
         if(!done)throw new PlanAuthFailure("TUTOR_STREAM_INTERRUPTED");
         if(text.length()==0)throw new PlanAuthFailure("TUTOR_EMPTY_REPLY");
@@ -148,7 +192,7 @@ final class PlanInferenceHttp {
             c.setInstanceFollowRedirects(false);c.setUseCaches(false);
             c.setConnectTimeout(8000);c.setReadTimeout(body==null?15000:60000);
             c.setRequestProperty("Authorization","Bearer "+token);
-            c.setRequestProperty("Accept",body==null?"application/json":"text/event-stream");
+            c.setRequestProperty("Accept",body==null?"application/json":"text/event-stream, application/json");
             c.setRequestProperty("Accept-Encoding","identity");
             c.setRequestProperty("Cache-Control","no-store");
             if(body==null)c.setRequestMethod("GET");
@@ -169,8 +213,10 @@ final class PlanInferenceHttp {
                 }catch(IOException ignored){}
                 throw new PlanAuthFailure(httpDiagnostic(status,errorBody,c.getHeaderField("x-request-id")));
             }
-            String type=c.getContentType(),expected=body==null?"application/json":"text/event-stream";
-            if(type==null||!expected.equalsIgnoreCase(type.split(";",2)[0].trim()))throw new PlanAuthFailure("TUTOR_CONTENT_TYPE");
+            String type=c.getHeaderField("Content-Type");
+            if(type==null)type=c.getContentType();
+            if(body==null&&!"JSON".equals(mediaKind(type)))throw new PlanAuthFailure("TUTOR_CONTENT_TYPE_"+mediaKind(type));
+            if(body!=null&&"HTML".equals(mediaKind(type)))throw new PlanAuthFailure("TUTOR_CONTENT_HTML");
             String encoding=c.getContentEncoding();
             if(encoding!=null&&!encoding.equalsIgnoreCase("identity"))throw new PlanAuthFailure("TUTOR_CONTENT_ENCODING");
             try(InputStream in=c.getInputStream();ByteArrayOutputStream out=new ByteArrayOutputStream()){
@@ -180,7 +226,8 @@ final class PlanInferenceHttp {
                     out.write(buf,0,n);
                 }
                 if(System.nanoTime()>deadline)throw new PlanAuthFailure("TUTOR_TIMEOUT");
-                return out.toString("UTF-8");
+                String raw=out.toString("UTF-8");
+                return body==null?raw:decodeTutorResponse(type,raw,c.getHeaderField("x-request-id"));
             }
         }catch(IOException e){throw new PlanAuthFailure(safeCode(e));}
         finally{c.disconnect();}

@@ -44,3 +44,9 @@ test('diagnostics retain safe native codes and pause rejected or exhausted usage
 test('invalid model reply returns a safe diagnostic without further requests',async()=>{
  await assert.rejects(instantTurn(allowed,'lesson',[],'你好',async()=> 'not json'),{code:'TUTOR_INVALID_REPLY'})
 })
+
+test('unexpected response formats pause further requests and show only a safe diagnostic',()=>{
+ for(const code of ['TUTOR_CONTENT_TYPE_PLAIN','TUTOR_CONTENT_JSON_RESPONSE_COMPLETED','TUTOR_CONTENT_HTML']){
+  const result=tutorFailure({code});assert.equal(result.blocked,true);assert.ok(result.message.includes(code));assert.ok(result.message.includes('response format'))
+ }
+})
