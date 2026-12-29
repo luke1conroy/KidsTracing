@@ -1,8 +1,9 @@
 import {useEffect,useState} from 'react'
 import {Capacitor,registerPlugin} from '@capacitor/core'
+import {InstantChat} from './mandarin-instant-chat'
 type State={status:'disconnected'|'pending'|'verified'|'failed'}
-const auth=registerPlugin<{status():Promise<State>;begin(options:{consent:boolean}):Promise<State>;cancel():Promise<State>;discoverModels(options:{consent:boolean}):Promise<{models:string[]}>}>('MandarinPlanAuth')
-export function PlanSignIn(){
+const auth=registerPlugin<{status():Promise<State>;begin(options:{consent:boolean}):Promise<State>;cancel():Promise<State>;discoverModels(options:{consent:boolean}):Promise<{models:string[]}>;respond(options:{consent:boolean;creditsProtected:boolean;request:string}):Promise<{text:string}>}>('MandarinPlanAuth')
+export function PlanSignIn({lesson}:{lesson:string}){
  const [status,setStatus]=useState<State['status']>('disconnected')
  const [available,setAvailable]=useState(false)
  const [consent,setConsent]=useState(false)
@@ -39,10 +40,11 @@ export function PlanSignIn(){
  }
  return <div className="lab-skill">
   <h3>ChatGPT connection · experimental</h3>
-  <p>Sign-in and model discovery only. No AI generation requests are enabled. Your session is held in memory and lost when the app closes.</p>
-  <p role="status">{status==='verified'?'Account verified. Direct tutor is not enabled.':status==='pending'?'Complete the sign-in in your browser and return here.':status==='failed'?'Sign-in failed or expired. Please try again. No AI requests were made.':'Not connected.'}</p>
+  <p>Sign in and discover Instant before starting an explicitly authorized text conversation. Your session is held in memory and lost when the app closes.</p>
+  <p role="status">{status==='verified'?'Account verified. Check Instant models and credit settings first.':status==='pending'?'Complete the sign-in in your browser and return here.':status==='failed'?'Sign-in failed or expired. Please try again.':'Not connected.'}</p>
   {status==='disconnected'||status==='failed'?<><label><input type="checkbox" checked={consent} onChange={e=>setConsent(e.target.checked)}/> I want to test official ChatGPT account authorisation.</label><button disabled={!consent||busy} onClick={()=>void begin()}>{status==='failed'?'Retry ChatGPT sign-in':'Continue with ChatGPT'}</button></>:<button disabled={busy} onClick={()=>void cancel()}>{status==='pending'?'Cancel sign-in':'Clear local session'}</button>}
   {status==='verified'&&<><p>Check which Instant models your account offers. This checks model availability only, not usage limits or paid-credit settings.</p><button disabled={busy} onClick={()=>void discover()}>Check Instant models</button>{models!==null&&<p role="status">{models.length?'Eligible Instant models: '+models.join(', '):'No explicitly labelled Instant model found. No alternative model will be selected.'}</p>}</>}
   {message&&<p role="status">{message}</p>}
+  <InstantChat verified={status==='verified'} models={models??[]} lesson={lesson} send={async request=>(await auth.respond({consent:true,creditsProtected:true,request})).text}/>
  </div>
 }

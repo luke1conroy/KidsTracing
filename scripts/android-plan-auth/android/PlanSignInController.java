@@ -8,7 +8,7 @@ import java.util.UUID;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 
-/** Native lifecycle foundation. Not exposed to JavaScript; no inference or persistent tokens. */
+/** Native lifecycle for explicitly authorized plan requests; no persistent tokens. */
 final class PlanSignInController implements AutoCloseable {
     interface Observer { void changed(String status); }
     private final Context context;
@@ -19,6 +19,9 @@ final class PlanSignInController implements AutoCloseable {
     private boolean closed;
     private boolean failed;
     private boolean discovering;
+    private boolean responding;
+    private java.util.Set<String> availableModels=java.util.Set.of();
+    interface ReplyObserver { void complete(String text); void failed(); }
     interface ModelsObserver { void complete(java.util.Set<String> models); void failed(); }
     private final String hostId;
     PlanSignInController(Context context){
@@ -49,7 +52,7 @@ final class PlanSignInController implements AutoCloseable {
                     PlanTokenValidation.Session verified=new PlanTokenClient().complete(exchange,null);
                     synchronized(this){
                         if(closed||ticket!=generation)return;
-                        session=verified;listener=null;
+                        session=verified;availableModels=java.util.Set.of();listener=null;
                         observer.changed("verified");
                     }
                 }catch(Exception e){
@@ -63,26 +66,42 @@ final class PlanSignInController implements AutoCloseable {
         }
     }
     synchronized String status(){
-        if(session!=null&&session.expiresAt<=java.time.Instant.now().getEpochSecond()){session=null;failed=true;}
+        if(session!=null&&session.expiresAt<=java.time.Instant.now().getEpochSecond()){session=null;availableModels=java.util.Set.of();failed=true;}
         return session!=null?"verified":listener!=null?"pending":failed?"failed":"disconnected";
     }
     synchronized void discover(ModelsObserver observer)throws IOException{
-        if(closed||discovering||!"verified".equals(status()))throw new IOException("Sign in first");
+        if(closed||discovering||responding||!"verified".equals(status()))throw new IOException("Sign in first");
         final long ticket=generation;
         final PlanTokenValidation.Session current=session;
-        discovering=true;
+        discovering=true;availableModels=java.util.Set.of();
         worker.execute(()->{
             java.util.Set<String> result=null;
             try{result=new PlanInferenceHttp(url->(javax.net.ssl.HttpsURLConnection)url.openConnection()).models(current,true);}catch(Exception ignored){}
             synchronized(this){
                 discovering=false;
                 if(closed||ticket!=generation||current!=session||!"verified".equals(status())||result==null)observer.failed();
+                else {availableModels=java.util.Set.copyOf(result);observer.complete(availableModels);}
+            }
+        });
+    }
+    synchronized void respond(String raw, boolean consent, boolean creditsProtected, ReplyObserver observer)throws IOException{
+        if(closed||discovering||responding||!consent||!creditsProtected||!"verified".equals(status())||availableModels.isEmpty())throw new IOException("Verified session, Instant discovery and credit acknowledgement required");
+        final long ticket=generation;
+        final PlanTokenValidation.Session current=session;
+        final java.util.Set<String> models=availableModels;
+        responding=true;
+        worker.execute(()->{
+            String result=null;
+            try{result=new PlanInferenceHttp(url->(javax.net.ssl.HttpsURLConnection)url.openConnection()).respond(current,true,raw,models);}catch(Exception ignored){}
+            synchronized(this){
+                responding=false;
+                if(closed||ticket!=generation||current!=session||!"verified".equals(status())||result==null)observer.failed();
                 else observer.complete(result);
             }
         });
     }
     synchronized void cancel(){
-        generation++;session=null;failed=false;
+        generation++;session=null;availableModels=java.util.Set.of();failed=false;
         if(listener!=null){try{listener.close();}catch(IOException ignored){}listener=null;}
     }
     @Override public synchronized void close(){closed=true;cancel();worker.shutdownNow();}

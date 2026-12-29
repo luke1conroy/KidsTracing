@@ -9,7 +9,7 @@ import java.util.*;
 import java.util.concurrent.TimeUnit;
 import javax.net.ssl.HttpsURLConnection;
 
-/** Dormant native transport. No WebView exposure or automatic requests. */
+/** Native transport; credentials stay native and requests are explicit. */
 final class PlanInferenceHttp {
     static final String MODELS="https://api.openai.com/v1/models";
     static final String RESPONSES="https://api.openai.com/v1/responses";

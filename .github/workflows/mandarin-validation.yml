@@ -103,7 +103,7 @@ jobs:
           PY
       - name: Install local-only Mandarin speech fallback
         run: python scripts/install-android-local-tts.py
-      - name: Install native plan authentication and sign-in-only bridge
+      - name: Install native plan authentication and guarded Instant bridge
         run: python scripts/install-android-plan-auth.py
       - run: npx cap sync android
       - name: Cache generated Android Gradle dependencies

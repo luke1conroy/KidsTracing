@@ -69,6 +69,11 @@ public final class PlanTokenValidationTest {
             PlanTokenValidation.validate(response(token).toString().replace("\"scope\":", "\"scope\":\"invalid\",\"scope\":"),jwks,CLIENT,NONCE,null);
             throw new AssertionError("Duplicate JSON field accepted");
         }catch(IOException expected){}
+        // A verified, synthetic account token must still be restricted to discovered models.
+        PlanInferenceHttp guarded=new PlanInferenceHttp(url->{throw new AssertionError("Network must not be used by rejected requests");});
+        String request="{\"model\":\"not-in-catalogue\",\"instructions\":\"lesson\",\"input\":[{\"role\":\"user\",\"content\":\"你好\"}]}";
+        try{guarded.respond(session,true,request,Set.of("instant"));throw new AssertionError("Non-Instant model accepted");}catch(IOException expected){}
+        try{guarded.respond(session,false,request.replace("not-in-catalogue","instant"),Set.of("instant"));throw new AssertionError("Missing consent accepted");}catch(IOException expected){}
         System.out.println("Signed identity and plan permission checks passed using locally generated keys.");
     }
 }

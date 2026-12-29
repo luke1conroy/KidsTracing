@@ -6,7 +6,7 @@ import com.getcapacitor.PluginMethod;
 import com.getcapacitor.JSObject;
 import com.getcapacitor.annotation.CapacitorPlugin;
 
-/** Experimental sign-in only. No tokens or inference exposed to JavaScript. */
+/** Experimental account and bounded Instant tutor bridge. No tokens exposed to JavaScript. */
 @CapacitorPlugin(name="MandarinPlanAuth")
 public final class MandarinPlanAuthPlugin extends Plugin {
     private PlanSignInController controller;
@@ -39,6 +39,17 @@ public final class MandarinPlanAuthPlugin extends Plugin {
                 public void failed(){call.reject("Model discovery failed. Sign in again or use offline lessons.");}
             });
         }catch(Exception e){call.reject("Verified session required or discovery already running");}
+    }
+    @PluginMethod public void respond(PluginCall call){
+        if(!Boolean.TRUE.equals(call.getBoolean("consent"))||!Boolean.TRUE.equals(call.getBoolean("creditsProtected"))){call.reject("Explicit reply consent and verified credit settings required");return;}
+        try{
+            if(controller==null)throw new IllegalStateException();
+            String raw=call.getString("request");
+            controller.respond(raw,true,true,new PlanSignInController.ReplyObserver(){
+                public void complete(String text){JSObject value=new JSObject();value.put("text",text);call.resolve(value);}
+                public void failed(){call.reject("Instant reply unavailable. Check your plan and connection; no paid fallback or automatic retry.");}
+            });
+        }catch(Exception e){call.reject("Verified connection and eligible Instant model required");}
     }
     @PluginMethod public void cancel(PluginCall call){
         if(controller!=null)controller.cancel();
