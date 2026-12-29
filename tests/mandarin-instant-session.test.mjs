@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import {instantTurn,prepareInstant} from '../src/mandarin-instant-session.ts'
+import {instantTurn,prepareInstant,tutorFailure} from '../src/mandarin-instant-session.ts'
 const allowed={verified:true,models:['instant-eligible'],creditsProtected:true,consent:true}
 const reply=JSON.stringify({mandarin:'你好！',pinyin:'Nǐ hǎo!',english:'Hello!',correction:''})
 test('closed gates never send requests',async()=>{
@@ -33,4 +33,14 @@ test('explicit Sol option still needs both consent gates; no automatic fallback'
  assert.equal(requests.length,0)
  await instantTurn(sol,'lesson',[],'你好',send)
  assert.equal(requests.length,1);assert.equal(requests[0].model,'gpt-6.2-sol')
+})
+
+test('diagnostics retain safe native codes and pause rejected or exhausted usage',()=>{
+ assert.equal(tutorFailure({code:'TUTOR_HTTP_400_ERROR_subscription_sharing_unsupported_capability_param_max_output_tokens'}).blocked,true)
+ assert.equal(tutorFailure({code:'TUTOR_STREAM_FAILED_subscription_sharing_usage_limit_exceeded'}).blocked,true)
+ assert.equal(tutorFailure({code:'TUTOR_TIMEOUT'}).blocked,false)
+ assert.ok(!tutorFailure({code:'access token secret'}).message.includes('secret'))
+})
+test('invalid model reply returns a safe diagnostic without further requests',async()=>{
+ await assert.rejects(instantTurn(allowed,'lesson',[],'你好',async()=> 'not json'),{code:'TUTOR_INVALID_REPLY'})
 })

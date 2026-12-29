@@ -76,9 +76,9 @@ public final class MandarinPlanAuthPlugin extends Plugin {
             String raw=call.getString("request");
             controller.respond(raw,true,true,new PlanSignInController.ReplyObserver(){
                 public void complete(String text){JSObject value=new JSObject();value.put("text",text);call.resolve(value);}
-                public void failed(){call.reject("Tutor reply unavailable. Check your plan and connection; no paid fallback or automatic retry.");}
+                public void failed(String code){call.reject("Tutor reply unavailable; no paid fallback or automatic retry.",code);}
             });
-        }catch(Exception e){call.reject("Verified connection and eligible tutor model required");}
+        }catch(Exception e){call.reject("Verified connection and eligible tutor model required","TUTOR_CONSENT_OR_SESSION");}
     }
     @PluginMethod public void cancel(PluginCall call){
         if(controller!=null)controller.cancel();

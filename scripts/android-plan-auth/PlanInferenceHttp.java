@@ -53,7 +53,9 @@ final class PlanInferenceHttp {
     }
     String respond(PlanTokenValidation.Session session,boolean consent,String raw,Set<String> available)throws IOException{
         String token=credential(session,consent);
-        return completedText(request(RESPONSES,token,JSON.writeValueAsString(requestBody(raw,available))));
+        String body;
+        try{body=JSON.writeValueAsString(requestBody(raw,available));}catch(IOException e){throw new PlanAuthFailure("TUTOR_INVALID_REQUEST");}
+        return completedText(request(RESPONSES,token,body));
     }
     static ObjectNode requestBody(String raw,Set<String> available)throws IOException{
         if(raw==null||raw.length()>64000)throw new IOException("Invalid tutor request");
@@ -63,7 +65,9 @@ final class PlanInferenceHttp {
            !input.path("instructions").isTextual()||input.path("instructions").asText().length()>5000)
             throw new IOException("Invalid tutor request");
         ObjectNode body=JSON.createObjectNode();
-        body.put("model",input.path("model").asText());body.put("store",false);body.put("stream",true);body.put("max_output_tokens",512);
+        body.put("model",input.path("model").asText());body.put("store",false);body.put("stream",true);
+        // ChatGPT plan-sharing preview explicitly rejects max_output_tokens. Keep short tutor instructions instead.
+        // https://developers.openai.com/siwc/token-sharing-open-source/preview-limitations
         if(SOL.equals(input.path("model").asText()))body.putObject("reasoning").put("effort","low");
         body.put("instructions",input.path("instructions").asText());
         var messages=body.putArray("input");
@@ -78,8 +82,33 @@ final class PlanInferenceHttp {
     private static String credential(PlanTokenValidation.Session s,boolean consent)throws IOException{
         if(!consent||s==null||s.expiresAt<=java.time.Instant.now().getEpochSecond()||
            !s.scopes.contains("chatgpt.tokens.use.direct")||!s.scopes.contains("resource.invoke"))
-            throw new IOException("Verified ChatGPT plan consent required");
+            throw new PlanAuthFailure("TUTOR_CONSENT_OR_SESSION");
         return s.accessToken;
+    }
+    // Only documented machine-readable codes and parameter names are exposed; never provider text.
+    private static final Set<String> ERROR_CODES=Set.of("subscription_sharing_user_not_eligible","subscription_sharing_usage_limit_exceeded","subscription_sharing_usage_unavailable","subscription_sharing_unsupported_capability","subscription_sharing_route_not_supported","subscription_sharing_invalid_user","chatpass_v2_scope_not_authorized","chatpass_v2_invalid_authorization_context","subscription_sharing_user_unavailable","unsupported_parameter","invalid_request_error","invalid_value","model_not_found","rate_limit_exceeded","server_error");
+    private static final Set<String> ERROR_PARAMS=Set.of("model","reasoning","reasoning.effort","max_output_tokens","input","instructions","stream","store","service_tier");
+    static String errorCode(String phase,JsonNode error){
+        String code=error.path("code").asText(""),param=error.path("param").asText("");
+        return phase+(ERROR_CODES.contains(code)?"_"+code:"")+(ERROR_PARAMS.contains(param)?"_param_"+param.replace('.','_'):"");
+    }
+    static String httpDiagnostic(int status,String raw,String requestId){
+        String prefix="TUTOR_HTTP_"+status,diagnostic=prefix;
+        try{
+            JsonNode n=JSON.readTree(raw);
+            if(n!=null&&n.path("error").isObject())diagnostic=errorCode(prefix+"_ERROR",n.path("error"));
+            else if(n!=null&&n.has("detail"))diagnostic=prefix+"_DETAIL";
+        }catch(Exception ignored){}
+        if(requestId!=null&&requestId.matches("req_[a-fA-F0-9]{16,64}"))diagnostic+="_"+requestId;
+        return diagnostic;
+    }
+    static String safeCode(Exception e){
+        if(e instanceof PlanAuthFailure)return ((PlanAuthFailure)e).code;
+        if(e instanceof java.net.SocketTimeoutException)return "TUTOR_TIMEOUT";
+        if(e instanceof java.net.UnknownHostException)return "TUTOR_DNS";
+        if(e instanceof javax.net.ssl.SSLException)return "TUTOR_TLS";
+        if(e instanceof com.fasterxml.jackson.core.JsonProcessingException)return "TUTOR_INVALID_STREAM";
+        return "TUTOR_CONNECTION";
     }
     static String completedText(String raw)throws IOException{
         StringBuilder text=new StringBuilder();boolean done=false;
@@ -90,29 +119,34 @@ final class PlanInferenceHttp {
                 data.append(line.substring(5).stripLeading());
             }
             if(data.length()==0)continue;
-            if("[DONE]".equals(data.toString())){if(!done)throw new IOException("Premature stream terminator");continue;}
-            if(done)throw new IOException("Unexpected event after completion");
+            if("[DONE]".equals(data.toString())){if(!done)throw new PlanAuthFailure("TUTOR_STREAM_INTERRUPTED");continue;}
+            if(done)throw new PlanAuthFailure("TUTOR_INVALID_STREAM");
             JsonNode n=JSON.readTree(data.toString());String type=n.path("type").asText();
             if("response.failed".equals(type)||"response.incomplete".equals(type)||"error".equals(type)){
-                String reason=n.path("response").path("error").path("code").asText(n.path("code").asText());
-                if(reason.startsWith("subscription_sharing_usage_"))throw new IOException("ChatGPT plan usage unavailable; no fallback");
-                throw new IOException("Tutor response failed");
+                if("response.incomplete".equals(type)){
+                    String reason=n.path("response").path("incomplete_details").path("reason").asText("");
+                    throw new PlanAuthFailure("TUTOR_STREAM_INCOMPLETE"+("max_output_tokens".equals(reason)?"_max_output_tokens":""));
+                }
+                JsonNode error=n.path("response").path("error");
+                if(!error.isObject())error=n;
+                throw new PlanAuthFailure(errorCode("TUTOR_STREAM_FAILED",error));
             }
             if("response.output_text.delta".equals(type)){
-                if(!n.path("delta").isTextual())throw new IOException("Invalid text delta");
-                text.append(n.path("delta").asText());if(text.length()>12000)throw new IOException("Tutor output too large");
+                if(!n.path("delta").isTextual())throw new PlanAuthFailure("TUTOR_INVALID_STREAM");
+                text.append(n.path("delta").asText());if(text.length()>12000)throw new PlanAuthFailure("TUTOR_OUTPUT_LIMIT");
             }
             if("response.completed".equals(type))done=true;
         }
-        if(!done||text.length()==0)throw new IOException("Incomplete tutor response");
+        if(!done)throw new PlanAuthFailure("TUTOR_STREAM_INTERRUPTED");
+        if(text.length()==0)throw new PlanAuthFailure("TUTOR_EMPTY_REPLY");
         return text.toString();
     }
     private String request(String address,String token,String body)throws IOException{
         HttpsURLConnection c=connector.open(new URL(address));
-        long deadline=System.nanoTime()+TimeUnit.SECONDS.toNanos(90);
+        long deadline=System.nanoTime()+TimeUnit.SECONDS.toNanos(120);
         try{
             c.setInstanceFollowRedirects(false);c.setUseCaches(false);
-            c.setConnectTimeout(8000);c.setReadTimeout(15000);
+            c.setConnectTimeout(8000);c.setReadTimeout(body==null?15000:60000);
             c.setRequestProperty("Authorization","Bearer "+token);
             c.setRequestProperty("Accept",body==null?"application/json":"text/event-stream");
             c.setRequestProperty("Accept-Encoding","identity");
@@ -124,21 +158,31 @@ final class PlanInferenceHttp {
                 c.setRequestProperty("Content-Type","application/json");
                 try(OutputStream out=c.getOutputStream()){out.write(bytes);}
             }
-            if(c.getResponseCode()!=200)throw new IOException("ChatGPT HTTP error");
+            int status=c.getResponseCode();
+            if(status!=200){
+                String errorBody="";
+                try(InputStream error=c.getErrorStream()){
+                    if(error!=null){ByteArrayOutputStream bytes=new ByteArrayOutputStream();byte[] buf=new byte[2048];int n;
+                        while(bytes.size()<16384&&System.nanoTime()<deadline&&(n=error.read(buf,0,Math.min(buf.length,16384-bytes.size())))!=-1)bytes.write(buf,0,n);
+                        errorBody=bytes.toString("UTF-8");
+                    }
+                }catch(IOException ignored){}
+                throw new PlanAuthFailure(httpDiagnostic(status,errorBody,c.getHeaderField("x-request-id")));
+            }
             String type=c.getContentType(),expected=body==null?"application/json":"text/event-stream";
-            if(type==null||!expected.equalsIgnoreCase(type.split(";",2)[0].trim()))throw new IOException("Unexpected response");
+            if(type==null||!expected.equalsIgnoreCase(type.split(";",2)[0].trim()))throw new PlanAuthFailure("TUTOR_CONTENT_TYPE");
             String encoding=c.getContentEncoding();
-            if(encoding!=null&&!encoding.equalsIgnoreCase("identity"))throw new IOException("Unexpected encoding");
+            if(encoding!=null&&!encoding.equalsIgnoreCase("identity"))throw new PlanAuthFailure("TUTOR_CONTENT_ENCODING");
             try(InputStream in=c.getInputStream();ByteArrayOutputStream out=new ByteArrayOutputStream()){
                 byte[] buf=new byte[4096];int n;
                 while((n=in.read(buf))!=-1){
-                    if(System.nanoTime()>deadline||out.size()+n>1048576)throw new IOException("Response exceeded limits");
+                    if(System.nanoTime()>deadline||out.size()+n>1048576)throw new PlanAuthFailure("TUTOR_RESPONSE_LIMIT");
                     out.write(buf,0,n);
                 }
-                if(System.nanoTime()>deadline)throw new IOException("Response expired");
+                if(System.nanoTime()>deadline)throw new PlanAuthFailure("TUTOR_TIMEOUT");
                 return out.toString("UTF-8");
             }
-        }catch(IOException e){throw new IOException("ChatGPT connection failed; no automatic retry");}
+        }catch(IOException e){throw new PlanAuthFailure(safeCode(e));}
         finally{c.disconnect();}
     }
 }

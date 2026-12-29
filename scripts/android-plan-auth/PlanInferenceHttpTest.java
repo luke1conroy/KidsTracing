@@ -12,13 +12,17 @@ public final class PlanInferenceHttpTest {
         check(catalogue.instant.equals(Set.of("chat-latest","gpt-instant")));
         check(catalogue.visible.size()==4&&!catalogue.instant.contains("gpt-6.2-sol"));
         check(PlanInferenceHttp.instantModels("{\"models\":[{\"slug\":\"chat-latest\",\"display_name\":\"Chat Latest\",\"visibility\":\"hidden\"}]}").isEmpty());
-        String solRequest="{\"model\":\"gpt-6.2-sol\",\"instructions\":\"lesson\",\"input\":[{\"role\":\"user\",\"content\":\"hello\"}],\"reasoning\":{\"effort\":\"high\"},\"service_tier\":\"priority\",\"tools\":[{}]}";
+        String solRequest="{\"model\":\"gpt-6.2-sol\",\"instructions\":\"lesson\",\"input\":[{\"role\":\"user\",\"content\":\"hello\"}],\"reasoning\":{\"effort\":\"high\"},\"service_tier\":\"priority\",\"max_output_tokens\":512,\"tools\":[{}]}";
         var body=PlanInferenceHttp.requestBody(solRequest,Set.of(PlanInferenceHttp.SOL));
         check(body.path("reasoning").path("effort").asText().equals("low"));
-        check(!body.has("tools")&&!body.has("service_tier")&&!body.path("store").asBoolean()&&body.path("max_output_tokens").asInt()==512);
+        check(!body.has("tools")&&!body.has("service_tier")&&!body.path("store").asBoolean()&&!body.has("max_output_tokens"));
         try{PlanInferenceHttp.requestBody(solRequest,Set.of("chat-latest"));throw new AssertionError("Unselected Sol allowed");}catch(IOException expected){}
         var instantBody=PlanInferenceHttp.requestBody(solRequest.replace("gpt-6.2-sol","chat-latest"),Set.of("chat-latest"));
         check(!instantBody.has("reasoning"));
+        check(PlanInferenceHttp.httpDiagnostic(400,"{\"error\":{\"code\":\"subscription_sharing_unsupported_capability\",\"param\":\"max_output_tokens\",\"message\":\"secret\"}}",null).equals("TUTOR_HTTP_400_ERROR_subscription_sharing_unsupported_capability_param_max_output_tokens"));
+        check(PlanInferenceHttp.httpDiagnostic(403,"{\"detail\":\"private secret\"}","unexpected token").equals("TUTOR_HTTP_403_DETAIL"));
+        check(PlanInferenceHttp.httpDiagnostic(400,"{\"error\":{\"code\":\"private_secret\",\"param\":\"private_secret\"}}",null).equals("TUTOR_HTTP_400_ERROR"));
+        check(PlanInferenceHttp.safeCode(new java.net.SocketTimeoutException()).equals("TUTOR_TIMEOUT"));
         String delta="data: {\"type\":\"response.output_text.delta\",\"delta\":\"你好\"}\n\n";
         String done="data: {\"type\":\"response.completed\"}\n\n";
         check(PlanInferenceHttp.completedText(delta+done).equals("你好"));
@@ -26,6 +30,8 @@ public final class PlanInferenceHttpTest {
         rejects(delta+"data: [DONE]\n\n");
         rejects(delta);rejects(delta+done+delta);
         rejects(delta+"data: {\"type\":\"response.failed\",\"response\":{\"error\":{\"code\":\"subscription_sharing_usage_limit_exceeded\"}}}\n\n");
+        try{PlanInferenceHttp.completedText(delta+"data: {\"type\":\"response.failed\",\"response\":{\"error\":{\"code\":\"subscription_sharing_usage_limit_exceeded\"}}}\n\n");throw new AssertionError();}
+        catch(PlanAuthFailure expected){check(expected.code.equals("TUTOR_STREAM_FAILED_subscription_sharing_usage_limit_exceeded"));}
         PlanInferenceHttp http=new PlanInferenceHttp(url->{throw new AssertionError("Network not allowed");});
         try{http.models(null,true);throw new AssertionError();}catch(IOException expected){}
         System.out.println("Inference protocol tests passed without network.");
