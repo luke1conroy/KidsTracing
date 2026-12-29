@@ -15,6 +15,8 @@ final class PlanSignInController implements AutoCloseable {
     private final ExecutorService worker=Executors.newSingleThreadExecutor();
     private PlanCallbackListener listener;
     private PlanTokenValidation.Session session;
+    private PlanAuthorization.Exchange pendingExchange;
+    private boolean exchanging,probing;
     private long generation;
     private boolean closed;
     private boolean failed;
@@ -38,7 +40,7 @@ final class PlanSignInController implements AutoCloseable {
         hostId=id;
     }
     synchronized void begin(Observer observer)throws IOException{
-        if(closed||listener!=null||session!=null)throw new IOException("Sign-in unavailable");
+        if(closed||listener!=null||pendingExchange!=null||exchanging||probing||session!=null)throw new IOException("Sign-in unavailable");
         // Stable installation identity; issued client binding remains a separate gate.
         failed=false;detail="WAITING_CALLBACK";
         PlanCallbackListener attempt=new PlanCallbackListener(hostId,retryClientId);
@@ -51,13 +53,10 @@ final class PlanSignInController implements AutoCloseable {
             worker.execute(()->{
                 try{
                     PlanAuthorization.Exchange exchange=attempt.awaitCallback();
-                    String expected;
-                    synchronized(this){if(closed||ticket!=generation)return;retryClientId=exchange.clientId;expected=expectedSubject;detail="EXCHANGING_TOKEN";}
-                    PlanTokenValidation.Session verified=new PlanTokenClient().complete(exchange,expected);
                     synchronized(this){
                         if(closed||ticket!=generation)return;
-                        session=verified;expectedSubject=verified.subject;availableModels=java.util.Set.of();listener=null;detail="VERIFIED";
-                        observer.changed("verified");
+                        retryClientId=exchange.clientId;pendingExchange=exchange;listener=null;detail="CALLBACK_RECEIVED";
+                        observer.changed("pending");
                     }
                 }catch(Exception e){
                     synchronized(this){
@@ -69,9 +68,43 @@ final class PlanSignInController implements AutoCloseable {
             listener=null;failed=true;detail="BROWSER_UNAVAILABLE";generation++;attempt.close();throw new IOException("Browser unavailable");
         }
     }
+    /** Exchange only when the user explicitly returns to the foreground app. */
+    synchronized void finish(Observer observer)throws IOException{
+        if(closed||pendingExchange==null||exchanging||!"pending".equals(status()))throw new IOException("No pending callback");
+        PlanAuthorization.Exchange exchange=pendingExchange;
+        pendingExchange=null;
+        long ticket=generation;
+        String expected=expectedSubject;
+        exchanging=true;detail="EXCHANGING_TOKEN";
+        worker.execute(()->{
+            try{
+                PlanTokenValidation.Session verified=new PlanTokenClient().complete(exchange,expected);
+                synchronized(this){
+                    if(closed||ticket!=generation)return;
+                    exchanging=false;session=verified;expectedSubject=verified.subject;availableModels=java.util.Set.of();detail="VERIFIED";
+                    observer.changed("verified");
+                }
+            }catch(Exception e){
+                synchronized(this){
+                    if(!closed&&ticket==generation){exchanging=false;failed=true;detail=PlanAuthFailure.safeCode(e,"TOKEN_OR_IDENTITY_FAILED");observer.changed("failed");}
+                }
+            }
+        });
+    }
+    interface ProbeObserver { void complete(String code); }
+    synchronized void probe(ProbeObserver observer)throws IOException{
+        if(closed||probing||listener!=null||pendingExchange!=null||exchanging||discovering||responding)throw new IOException("Sign-in busy");
+        probing=true;
+        worker.execute(()->{
+            String result="NETWORK_OK";
+            try{new PlanTokenHttp().keys();}catch(Exception e){result=PlanAuthFailure.safeCode(e,"NETWORK_UNAVAILABLE");}
+            synchronized(this){probing=false;if(!closed)observer.complete(result);}
+        });
+    }
     synchronized String status(){
+        if(pendingExchange!=null&&pendingExchange.expired()){pendingExchange=null;failed=true;detail="TOKEN_CODE_EXPIRED";}
         if(session!=null&&session.expiresAt<=java.time.Instant.now().getEpochSecond()){session=null;availableModels=java.util.Set.of();failed=true;detail="SESSION_EXPIRED";}
-        return session!=null?"verified":listener!=null?"pending":failed?"failed":"disconnected";
+        return session!=null?"verified":(listener!=null||pendingExchange!=null||exchanging)?"pending":failed?"failed":"disconnected";
     }
     synchronized String detail(){return detail;}
     synchronized boolean hasRegistration(){return retryClientId!=null;}
@@ -107,7 +140,7 @@ final class PlanSignInController implements AutoCloseable {
         });
     }
     synchronized void cancel(){
-        generation++;session=null;availableModels=java.util.Set.of();failed=false;detail="IDLE";
+        generation++;session=null;pendingExchange=null;exchanging=false;availableModels=java.util.Set.of();failed=false;detail="IDLE";
         if(listener!=null){try{listener.close();}catch(IOException ignored){}listener=null;}
     }
     synchronized void clearRegistration(){cancel();retryClientId=null;expectedSubject=null;}

@@ -71,7 +71,7 @@ public final class PlanCallbackListener implements AutoCloseable {
     }
     private void reply(Socket socket,boolean ok){
         try{
-            byte[] body=(ok?"Callback received. Return to Mandarin Lab.":"Authorization not completed. Return to Mandarin Lab.").getBytes(StandardCharsets.UTF_8);
+            byte[] body=(ok?"Callback received. Return to Mandarin Lab and tap Finish sign-in.":"Authorization not completed. Return to Mandarin Lab.").getBytes(StandardCharsets.UTF_8);
             String headers="HTTP/1.1 "+(ok?"200 OK":"400 Bad Request")+"\r\nContent-Type: text/plain; charset=utf-8\r\nCache-Control: no-store\r\nReferrer-Policy: no-referrer\r\nContent-Security-Policy: default-src 'none'\r\nConnection: close\r\nContent-Length: "+body.length+"\r\n\r\n";
             OutputStream out=socket.getOutputStream();out.write(headers.getBytes(StandardCharsets.US_ASCII));out.write(body);out.flush();
         }catch(IOException ignored){}

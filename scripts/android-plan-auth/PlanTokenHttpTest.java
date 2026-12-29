@@ -20,6 +20,7 @@ public final class PlanTokenHttpTest {
         String type="application/json; charset=utf-8";
         byte[] response="{\"example\":true}".getBytes(StandardCharsets.UTF_8);
         boolean disconnected;
+        IOException sendFailure,responseFailure;
         Fake(URL url){super(url);}
         public void connect(){}
         public void disconnect(){disconnected=true;}
@@ -27,11 +28,11 @@ public final class PlanTokenHttpTest {
         public String getCipherSuite(){return "test";}
         public Certificate[] getLocalCertificates(){return null;}
         public Certificate[] getServerCertificates(){return null;}
-        public int getResponseCode(){return status;}
+        public int getResponseCode()throws IOException{if(responseFailure!=null)throw responseFailure;return status;}
         public String getContentType(){return type;}
         public String getContentEncoding(){return null;}
         public long getContentLengthLong(){return -1;}
-        public OutputStream getOutputStream(){return sent;}
+        public OutputStream getOutputStream()throws IOException{if(sendFailure!=null)throw sendFailure;return sent;}
         public InputStream getInputStream(){return new ByteArrayInputStream(response);}
     }
     public static void main(String[] args)throws Exception{
@@ -63,6 +64,17 @@ public final class PlanTokenHttpTest {
         PlanTokenHttp failedKeys=new PlanTokenHttp(url->{Fake x=new Fake(url);x.status=503;return x;});
         try{failedKeys.keys();throw new AssertionError("Invalid key HTTP response");}
         catch(PlanAuthFailure expected){check(expected.code.equals("KEYS_HTTP_503"));}
+        IOException[] failures={new UnknownHostException("private-code"),new javax.net.ssl.SSLHandshakeException("private-code"),new SocketTimeoutException("private-code"),new SocketException("private-code"),new HttpRetryException("private-code",401)};
+        String[] codes={"TOKEN_DNS","TOKEN_TLS","TOKEN_SEND_TIMEOUT","TOKEN_SEND_SOCKET","TOKEN_HTTP_401"};
+        for(int i=0;i<failures.length;i++){
+            int index=i;
+            PlanTokenHttp broken=new PlanTokenHttp(url->{Fake x=new Fake(url);x.sendFailure=failures[index];return captured[0]=x;});
+            try{broken.exchange(attempt());throw new AssertionError("Network error accepted");}
+            catch(PlanAuthFailure expected){check(expected.code.equals(codes[i])&&!expected.getMessage().contains("private-code")&&captured[0].disconnected);}
+        }
+        PlanTokenHttp interrupted=new PlanTokenHttp(url->{Fake x=new Fake(url);x.responseFailure=new EOFException("private-code");return x;});
+        try{interrupted.exchange(attempt());throw new AssertionError("Missing response accepted");}
+        catch(PlanAuthFailure expected){check(expected.code.equals("TOKEN_RESPONSE_EOF"));}
         System.out.println("Token transport tests passed; simulated HTTPS only.");
     }
 }

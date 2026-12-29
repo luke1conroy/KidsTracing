@@ -1,7 +1,8 @@
 package mandarin.auth;
 
 import javax.net.ssl.HttpsURLConnection;
-import java.net.URL;
+import java.net.*;
+import javax.net.ssl.SSLException;
 import java.io.*;
 import java.nio.charset.StandardCharsets;
 import java.util.Locale;
@@ -24,27 +25,52 @@ final class PlanTokenHttp {
     }
     String keys() throws IOException { return request(JWKS, null, "KEYS"); }
 
+    // Classify only known exception types, never messages or URLs from the provider.
+    private static PlanAuthFailure networkFailure(String phase,String step,IOException error) {
+        if(error instanceof PlanAuthFailure)return (PlanAuthFailure)error;
+        Throwable cause=error;
+        for(int depth=0;cause!=null&&depth<10;depth++,cause=cause.getCause()){
+            if(cause instanceof UnknownHostException)return new PlanAuthFailure(phase+"_DNS");
+            if(cause instanceof SSLException)return new PlanAuthFailure(phase+"_TLS");
+            if(cause instanceof SocketTimeoutException)return new PlanAuthFailure(phase+"_"+step+"_TIMEOUT");
+            if(cause instanceof HttpRetryException){
+                int code=((HttpRetryException)cause).responseCode();
+                if(code>=100&&code<=599)return new PlanAuthFailure(phase+"_HTTP_"+code);
+            }
+            if(cause instanceof ConnectException||cause instanceof NoRouteToHostException)return new PlanAuthFailure(phase+"_UNREACHABLE");
+            if(cause instanceof SocketException)return new PlanAuthFailure(phase+"_"+step+"_SOCKET");
+            if(cause instanceof EOFException)return new PlanAuthFailure(phase+"_"+step+"_EOF");
+            if(cause instanceof ProtocolException)return new PlanAuthFailure(phase+"_"+step+"_PROTOCOL");
+        }
+        return new PlanAuthFailure(phase+"_"+step+"_IO");
+    }
+
     private String request(String address, String body, String phase) throws IOException {
-        long deadline=System.nanoTime()+TimeUnit.SECONDS.toNanos(25);
+        long deadline=System.nanoTime()+TimeUnit.SECONDS.toNanos(45);
         HttpsURLConnection c;
         try { c=connector.open(new URL(address)); }
-        catch(IOException e){throw new PlanAuthFailure(phase+"_CONNECTION");}
+        catch(IOException e){throw networkFailure(phase,"OPEN",e);}
+        String step="OPEN";
         try {
             c.setInstanceFollowRedirects(false);
-            c.setConnectTimeout(8000);
-            c.setReadTimeout(8000);
+            c.setConnectTimeout(15000);
+            c.setReadTimeout(15000);
             c.setUseCaches(false);
             c.setRequestProperty("Accept", "application/json");
             c.setRequestProperty("Accept-Encoding", "identity");
             c.setRequestProperty("Cache-Control", "no-store");
+            c.setRequestProperty("User-Agent","Mandarin-Lab/1.0");
+            c.setRequestProperty("Connection","close");
             if (body != null) {
                 byte[] form = body.getBytes(StandardCharsets.UTF_8);
                 c.setRequestMethod("POST");
                 c.setDoOutput(true);
                 c.setRequestProperty("Content-Type","application/x-www-form-urlencoded");
                 c.setFixedLengthStreamingMode(form.length);
+                step="SEND";
                 try (OutputStream out = c.getOutputStream()) { out.write(form); }
             } else c.setRequestMethod("GET");
+            step="RESPONSE";
             int status = c.getResponseCode();
             if (status != 200) throw new PlanAuthFailure(phase+"_HTTP_"+status);
             String contentType=c.getContentType();
@@ -54,6 +80,7 @@ final class PlanTokenHttp {
             if(encoding!=null&&!encoding.equalsIgnoreCase("identity"))
                 throw new PlanAuthFailure(phase+"_ENCODING");
             if (c.getContentLengthLong()>MAX_BYTES) throw new PlanAuthFailure(phase+"_SIZE");
+            step="BODY";
             try (InputStream in=c.getInputStream(); ByteArrayOutputStream out=new ByteArrayOutputStream()) {
                 byte[] b=new byte[4096];
                 for(int n;(n=in.read(b))!=-1;) {
@@ -66,8 +93,7 @@ final class PlanTokenHttp {
             }
         } catch(IOException e) {
             // Do not propagate provider error bodies or arbitrary exception messages containing credentials.
-            if(e instanceof PlanAuthFailure)throw e;
-            throw new PlanAuthFailure(phase+"_CONNECTION");
+            throw networkFailure(phase,step,e);
         } finally { c.disconnect(); }
     }
 }

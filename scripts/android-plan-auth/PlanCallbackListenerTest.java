@@ -30,7 +30,7 @@ public final class PlanCallbackListenerTest {
                 check(!f.isDone());
                 String reply=request(redirect,target,host);
                 check(reply.startsWith("HTTP/1.1 200")&&reply.contains("Cache-Control: no-store"));
-                check(!reply.contains("test-code"));
+                check(!reply.contains("test-code")&&reply.contains("Finish sign-in"));
                 check("oaiapp_test".equals(f.get(3,TimeUnit.SECONDS).clientId));
             }
             try(PlanCallbackListener l=new PlanCallbackListener(PlanAuthorizationTest.HOST,"oaiapp_test")){

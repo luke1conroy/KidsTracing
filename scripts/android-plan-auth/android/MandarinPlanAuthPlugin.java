@@ -32,6 +32,20 @@ public final class MandarinPlanAuthPlugin extends Plugin {
             }catch(Exception e){call.reject("Could not start sign-in");}
         });
     }
+    @PluginMethod public void finishSignIn(PluginCall call){
+        if(!Boolean.TRUE.equals(call.getBoolean("consent"))){call.reject("Explicit sign-in consent required");return;}
+        try{
+            if(controller==null)throw new IllegalStateException();
+            controller.finish(status->{JSObject event=new JSObject();event.put("status",status);notifyListeners("signInStatus",event);});
+            call.resolve(state());
+        }catch(Exception e){call.reject("No valid pending sign-in. Please retry.");}
+    }
+    @PluginMethod public void probeNetwork(PluginCall call){
+        try{
+            if(controller==null)throw new IllegalStateException();
+            controller.probe(code->{JSObject result=new JSObject();result.put("code",code);call.resolve(result);});
+        }catch(Exception e){call.reject("Network check unavailable while sign-in is busy.");}
+    }
     @PluginMethod public void discoverModels(PluginCall call){
         if(!Boolean.TRUE.equals(call.getBoolean("consent"))){call.reject("Explicit model discovery consent required");return;}
         try{
