@@ -100,7 +100,7 @@ export function latestFive(results:readonly ExerciseResult[]){
 export type VoiceSegment={language:'zh'|'en';text:string;slow?:boolean}
 export function englishHelp(text:string):VoiceSegment[]{
  const cleanText=text.replace(/\p{Script=Han}+/gu,' ').replace(/\s+/g,' ').trim()
- return cleanText.match(/.{1,190}(?:\s|$)|.{1,190}/g)?.map(text=>({language:'en',text:text.trim()})).filter(s=>s.text.length>0)??[]
+ return cleanText.match(/.{1,190}(?:\s|$)|.{1,190}/g)?.map<VoiceSegment>(text=>({language:'en',text:text.trim()})).filter(s=>s.text.length>0)??[]
 }
 export async function playVoiceSegments(segments:readonly VoiceSegment[],speak:(segment:VoiceSegment,signal:AbortSignal)=>Promise<void>,signal:AbortSignal){
  for(const segment of segments){if(signal.aborted)return;await speak(segment,signal)}
