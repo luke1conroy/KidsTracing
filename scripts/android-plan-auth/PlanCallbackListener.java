@@ -9,7 +9,7 @@ import java.util.concurrent.TimeUnit;
 public final class PlanCallbackListener implements AutoCloseable {
     private final ServerSocket server;
     private final PlanAuthorization authorization;
-    private final long deadline=System.nanoTime()+TimeUnit.MINUTES.toNanos(3);
+    private final long deadline=System.nanoTime()+TimeUnit.MINUTES.toNanos(10);
     private boolean started;
     private volatile boolean closed;
     private Socket active;

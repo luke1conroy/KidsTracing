@@ -1,10 +1,13 @@
 import {useEffect,useState} from 'react'
 import {Capacitor,registerPlugin} from '@capacitor/core'
 import {InstantChat} from './mandarin-instant-chat'
-type State={status:'disconnected'|'pending'|'verified'|'failed'}
-const auth=registerPlugin<{status():Promise<State>;begin(options:{consent:boolean}):Promise<State>;cancel():Promise<State>;discoverModels(options:{consent:boolean}):Promise<{models:string[]}>;respond(options:{consent:boolean;creditsProtected:boolean;request:string}):Promise<{text:string}>}>('MandarinPlanAuth')
+type State={status:'disconnected'|'pending'|'verified'|'failed';detail?:string;hasRegistration?:boolean}
+const auth=registerPlugin<{status():Promise<State>;begin(options:{consent:boolean}):Promise<State>;cancel():Promise<State>;clearRegistration():Promise<State>;discoverModels(options:{consent:boolean}):Promise<{models:string[]}>;respond(options:{consent:boolean;creditsProtected:boolean;request:string}):Promise<{text:string}>}>('MandarinPlanAuth')
 export function PlanSignIn({lesson}:{lesson:string}){
  const [status,setStatus]=useState<State['status']>('disconnected')
+ const [detail,setDetail]=useState('')
+ const [hasRegistration,setHasRegistration]=useState(false)
+ function apply(s:State){setStatus(s.status);setDetail(s.detail??'');setHasRegistration(s.hasRegistration===true)}
  const [available,setAvailable]=useState(false)
  const [consent,setConsent]=useState(false)
  const [busy,setBusy]=useState(false)
@@ -13,7 +16,7 @@ export function PlanSignIn({lesson}:{lesson:string}){
  useEffect(()=>{
   if(Capacitor.getPlatform()!=='android'||!Capacitor.isPluginAvailable('MandarinPlanAuth'))return
   let active=true
-  const refresh=()=>{void auth.status().then(s=>{if(active){setStatus(s.status);setAvailable(true)}}).catch(()=>{})}
+  const refresh=()=>{void auth.status().then(s=>{if(active){apply(s);setAvailable(true)}}).catch(()=>{})}
   refresh()
   const timer=window.setInterval(refresh,1000)
   return()=>{active=false;window.clearInterval(timer)}
@@ -28,20 +31,29 @@ export function PlanSignIn({lesson}:{lesson:string}){
  }
  async function begin(){
   setBusy(true);setMessage('')
-  try{setStatus((await auth.begin({consent})).status)}
+  try{apply(await auth.begin({consent}))}
   catch{setMessage('Could not start browser sign-in.')}
   finally{setBusy(false)}
  }
  async function cancel(){
   setBusy(true)
-  try{setStatus((await auth.cancel()).status);setConsent(false);setMessage('Local session cleared.')}
+  try{apply(await auth.cancel());setConsent(false);setMessage('Local session cleared.')}
   catch{setMessage('Could not clear local session.')}
   finally{setBusy(false)}
  }
+ async function newRegistration(){
+  setBusy(true);setMessage('')
+  try{apply(await auth.clearRegistration());setConsent(false);setMessage('Local registration cleared. You may sign in with a new account. Existing browser authorisation was not revoked.')}
+  catch{setMessage('Could not clear the local registration.')}
+  finally{setBusy(false)}
+ }
+ const failureMessage=detail==='TOKEN_SCOPE'?'Your ChatGPT plan permission was not granted.':detail.startsWith('TOKEN_HTTP_')?'ChatGPT rejected the token exchange.':detail.startsWith('KEYS_')?'Could not retrieve OpenAI identity verification keys.':detail.startsWith('IDENTITY_')?'ChatGPT identity verification failed.':detail==='SESSION_EXPIRED'?'Your session expired.':detail==='CALLBACK_FAILED_OR_EXPIRED'?'Browser sign-in was not completed in time.':'Sign-in could not finish.'
  return <div className="lab-skill">
   <h3>ChatGPT connection · experimental</h3>
   <p>Sign in and discover Instant before starting an explicitly authorized text conversation. Your session is held in memory and lost when the app closes.</p>
-  <p role="status">{status==='verified'?'Account verified. Check Instant models and credit settings first.':status==='pending'?'Complete the sign-in in your browser and return here.':status==='failed'?'Sign-in failed or expired. Please try again.':'Not connected.'}</p>
+  <p role="status">{status==='verified'?'Account verified. Check Instant models and credit settings first.':status==='pending'?(detail==='EXCHANGING_TOKEN'?'Callback received. Verifying your ChatGPT session…':'Complete the sign-in in your browser and return here.'):status==='failed'?failureMessage:'Not connected.'}</p>
+  {status==='failed'&&detail&&<p role="status">Diagnostic: <code>{detail}</code>. No credentials are shown.</p>}
+  {(status==='failed'||status==='disconnected')&&hasRegistration&&<><p>Retry will use the previously issued registration.</p><button disabled={busy} onClick={()=>void newRegistration()}>Use a new registration</button></>}
   {status==='disconnected'||status==='failed'?<><label><input type="checkbox" checked={consent} onChange={e=>setConsent(e.target.checked)}/> I want to test official ChatGPT account authorisation.</label><button disabled={!consent||busy} onClick={()=>void begin()}>{status==='failed'?'Retry ChatGPT sign-in':'Continue with ChatGPT'}</button></>:<button disabled={busy} onClick={()=>void cancel()}>{status==='pending'?'Cancel sign-in':'Clear local session'}</button>}
   {status==='verified'&&<><p>Check which Instant models your account offers. This checks model availability only, not usage limits or paid-credit settings.</p><button disabled={busy} onClick={()=>void discover()}>Check Instant models</button>{models!==null&&<p role="status">{models.length?'Eligible Instant models: '+models.join(', '):'No explicitly labelled Instant model found. No alternative model will be selected.'}</p>}</>}
   {message&&<p role="status">{message}</p>}

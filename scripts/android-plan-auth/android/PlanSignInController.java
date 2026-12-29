@@ -18,6 +18,9 @@ final class PlanSignInController implements AutoCloseable {
     private long generation;
     private boolean closed;
     private boolean failed;
+    private String detail="IDLE";
+    // Retain the issued client for explicit reauthorization of this registration.
+    private String retryClientId,expectedSubject;
     private boolean discovering;
     private boolean responding;
     private java.util.Set<String> availableModels=java.util.Set.of();
@@ -37,8 +40,8 @@ final class PlanSignInController implements AutoCloseable {
     synchronized void begin(Observer observer)throws IOException{
         if(closed||listener!=null||session!=null)throw new IOException("Sign-in unavailable");
         // Stable installation identity; issued client binding remains a separate gate.
-        failed=false;
-        PlanCallbackListener attempt=new PlanCallbackListener(hostId,null);
+        failed=false;detail="WAITING_CALLBACK";
+        PlanCallbackListener attempt=new PlanCallbackListener(hostId,retryClientId);
         long ticket=++generation;
         listener=attempt;
         try{
@@ -48,27 +51,30 @@ final class PlanSignInController implements AutoCloseable {
             worker.execute(()->{
                 try{
                     PlanAuthorization.Exchange exchange=attempt.awaitCallback();
-                    synchronized(this){if(closed||ticket!=generation)return;}
-                    PlanTokenValidation.Session verified=new PlanTokenClient().complete(exchange,null);
+                    String expected;
+                    synchronized(this){if(closed||ticket!=generation)return;retryClientId=exchange.clientId;expected=expectedSubject;detail="EXCHANGING_TOKEN";}
+                    PlanTokenValidation.Session verified=new PlanTokenClient().complete(exchange,expected);
                     synchronized(this){
                         if(closed||ticket!=generation)return;
-                        session=verified;availableModels=java.util.Set.of();listener=null;
+                        session=verified;expectedSubject=verified.subject;availableModels=java.util.Set.of();listener=null;detail="VERIFIED";
                         observer.changed("verified");
                     }
                 }catch(Exception e){
                     synchronized(this){
-                        if(!closed&&ticket==generation){listener=null;failed=true;observer.changed("failed");}
+                        if(!closed&&ticket==generation){listener=null;failed=true;detail=PlanAuthFailure.safeCode(e, "WAITING_CALLBACK".equals(detail)?"CALLBACK_FAILED_OR_EXPIRED":"TOKEN_OR_IDENTITY_FAILED");observer.changed("failed");}
                     }
                 }finally{try{attempt.close();}catch(IOException ignored){}}
             });
         }catch(RuntimeException e){
-            listener=null;failed=true;generation++;attempt.close();throw new IOException("Browser unavailable");
+            listener=null;failed=true;detail="BROWSER_UNAVAILABLE";generation++;attempt.close();throw new IOException("Browser unavailable");
         }
     }
     synchronized String status(){
-        if(session!=null&&session.expiresAt<=java.time.Instant.now().getEpochSecond()){session=null;availableModels=java.util.Set.of();failed=true;}
+        if(session!=null&&session.expiresAt<=java.time.Instant.now().getEpochSecond()){session=null;availableModels=java.util.Set.of();failed=true;detail="SESSION_EXPIRED";}
         return session!=null?"verified":listener!=null?"pending":failed?"failed":"disconnected";
     }
+    synchronized String detail(){return detail;}
+    synchronized boolean hasRegistration(){return retryClientId!=null;}
     synchronized void discover(ModelsObserver observer)throws IOException{
         if(closed||discovering||responding||!"verified".equals(status()))throw new IOException("Sign in first");
         final long ticket=generation;
@@ -101,8 +107,9 @@ final class PlanSignInController implements AutoCloseable {
         });
     }
     synchronized void cancel(){
-        generation++;session=null;availableModels=java.util.Set.of();failed=false;
+        generation++;session=null;availableModels=java.util.Set.of();failed=false;detail="IDLE";
         if(listener!=null){try{listener.close();}catch(IOException ignored){}listener=null;}
     }
+    synchronized void clearRegistration(){cancel();retryClientId=null;expectedSubject=null;}
     @Override public synchronized void close(){closed=true;cancel();worker.shutdownNow();}
 }

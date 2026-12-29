@@ -43,7 +43,8 @@ public final class PlanTokenHttpTest {
         check(f.getURL().toString().equals(PlanTokenHttp.TOKEN)&&f.getRequestMethod().equals("POST"));
         check(!f.getInstanceFollowRedirects()&&!f.getUseCaches()&&f.disconnected);
         check(f.sent.toString("UTF-8").contains("code=fake-code"));
-        PlanAuthorizationTest.reject(()->{try{http.exchange(e);}catch(IOException ex){throw new AssertionError(ex);}});
+        try{http.exchange(e);throw new AssertionError("Replayed token code");}
+        catch(PlanAuthFailure expected){check(expected.code.equals("TOKEN_CODE_EXPIRED"));}
         check(http.keys().contains("example"));
         check(captured[0].getURL().toString().equals(PlanTokenHttp.JWKS)&&captured[0].getRequestMethod().equals("GET"));
         for(int mode=0;mode<4;mode++){
@@ -57,8 +58,11 @@ public final class PlanTokenHttpTest {
                 return captured[0]=x;
             });
             try{bad.exchange(attempt());throw new AssertionError("Invalid response accepted");}
-            catch(IOException expected){check(captured[0].disconnected&&!expected.getMessage().contains("fake-code"));}
+            catch(PlanAuthFailure expected){check(captured[0].disconnected&&!expected.getMessage().contains("fake-code"));check(expected.code.equals(new String[]{"TOKEN_HTTP_302","TOKEN_HTTP_400","TOKEN_CONTENT_TYPE","TOKEN_SIZE_OR_TIMEOUT"}[m]));}
         }
+        PlanTokenHttp failedKeys=new PlanTokenHttp(url->{Fake x=new Fake(url);x.status=503;return x;});
+        try{failedKeys.keys();throw new AssertionError("Invalid key HTTP response");}
+        catch(PlanAuthFailure expected){check(expected.code.equals("KEYS_HTTP_503"));}
         System.out.println("Token transport tests passed; simulated HTTPS only.");
     }
 }

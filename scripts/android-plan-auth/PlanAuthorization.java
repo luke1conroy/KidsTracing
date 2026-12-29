@@ -12,7 +12,7 @@ public final class PlanAuthorization {
     private static final SecureRandom RANDOM=new SecureRandom();
     private final String state=random(), nonce=random(), verifier=random();
     private final String host, client, redirect;
-    private final long deadline=System.nanoTime()+180_000_000_000L;
+    private final long deadline=System.nanoTime()+600_000_000_000L;
     private boolean used;
 
     public PlanAuthorization(String host, String client, int port) {
@@ -92,6 +92,6 @@ public final class PlanAuthorization {
         Map<String,String> body=new LinkedHashMap<>();
         body.put("grant_type","authorization_code");body.put("client_id",issued);body.put("code",code);
         body.put("code_verifier",verifier);body.put("redirect_uri",redirect);body.put("resource",RESOURCE);
-        return new Exchange(issued,nonce,form(body),deadline);
+        return new Exchange(issued,nonce,form(body),System.nanoTime()+60_000_000_000L);
     }
 }

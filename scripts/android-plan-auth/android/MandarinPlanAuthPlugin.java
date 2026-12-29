@@ -14,6 +14,8 @@ public final class MandarinPlanAuthPlugin extends Plugin {
     private JSObject state(){
         JSObject result=new JSObject();
         result.put("status",controller==null?"disconnected":controller.status());
+        result.put("detail",controller==null?"IDLE":controller.detail());
+        result.put("hasRegistration",controller!=null&&controller.hasRegistration());
         return result;
     }
     @PluginMethod public void status(PluginCall call){call.resolve(state());}
@@ -53,6 +55,10 @@ public final class MandarinPlanAuthPlugin extends Plugin {
     }
     @PluginMethod public void cancel(PluginCall call){
         if(controller!=null)controller.cancel();
+        call.resolve(state());
+    }
+    @PluginMethod public void clearRegistration(PluginCall call){
+        if(controller!=null)controller.clearRegistration();
         call.resolve(state());
     }
     @Override protected void handleOnDestroy(){if(controller!=null){controller.close();controller=null;}super.handleOnDestroy();}

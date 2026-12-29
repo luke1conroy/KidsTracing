@@ -50,7 +50,10 @@ public final class PlanTokenValidationTest {
         PlanTokenValidation.Session session=PlanTokenValidation.validate(response(token).toString(),jwks,CLIENT,NONCE,SUB);
         check(session.subject.equals(SUB)&&session.clientId.equals(CLIENT)&&session.email.equals("test@example.invalid"));
         check(session.scopes.contains("chatgpt.tokens.use.direct")&&session.expiresAt>Instant.now().getEpochSecond());
-        reject(response(token).put("scope","openid profile email offline_access resource.invoke"),jwks,null);
+        try{PlanTokenValidation.validate(response(token).put("scope","openid profile email offline_access resource.invoke").toString(),jwks,CLIENT,NONCE,null);throw new AssertionError("Missing permission accepted");}
+        catch(PlanAuthFailure expected){check(expected.code.equals("TOKEN_SCOPE"));}
+        PlanTokenValidation.Session withoutEmail=PlanTokenValidation.validate(response(JWT.create().withKeyId("test-key").withIssuer(ISSUER).withAudience(CLIENT).withSubject(SUB).withClaim("nonce",NONCE).withExpiresAt(Date.from(Instant.now().plusSeconds(120))).sign(signing)).toString(),jwks,CLIENT,NONCE,SUB);
+        check(withoutEmail.email==null&&withoutEmail.subject.equals(SUB));
         reject(response(token).put("scope",SCOPES.replace("chatgpt.tokens.use.direct","chatgpt.tokens.use.direct.extra")),jwks,null);
         reject(response(token).put("token_type","Basic"),jwks,null);
         reject(response(token).put("expires_in",999999),jwks,null);

@@ -19,13 +19,16 @@ final class PlanTokenHttp {
     PlanTokenHttp(Connector connector) { this.connector = connector; }
 
     String exchange(PlanAuthorization.Exchange exchange) throws IOException {
-        return request(TOKEN, exchange.claimBody());
+        try { return request(TOKEN, exchange.claimBody(), "TOKEN"); }
+        catch(IllegalStateException e){throw new PlanAuthFailure("TOKEN_CODE_EXPIRED");}
     }
-    String keys() throws IOException { return request(JWKS, null); }
+    String keys() throws IOException { return request(JWKS, null, "KEYS"); }
 
-    private String request(String address, String body) throws IOException {
+    private String request(String address, String body, String phase) throws IOException {
         long deadline=System.nanoTime()+TimeUnit.SECONDS.toNanos(25);
-        HttpsURLConnection c = connector.open(new URL(address));
+        HttpsURLConnection c;
+        try { c=connector.open(new URL(address)); }
+        catch(IOException e){throw new PlanAuthFailure(phase+"_CONNECTION");}
         try {
             c.setInstanceFollowRedirects(false);
             c.setConnectTimeout(8000);
@@ -43,29 +46,28 @@ final class PlanTokenHttp {
                 try (OutputStream out = c.getOutputStream()) { out.write(form); }
             } else c.setRequestMethod("GET");
             int status = c.getResponseCode();
-            if (status != 200) throw new IOException("ChatGPT authorization HTTP "+status);
+            if (status != 200) throw new PlanAuthFailure(phase+"_HTTP_"+status);
             String contentType=c.getContentType();
             if (contentType==null || !contentType.split(";",2)[0].trim().toLowerCase(Locale.ROOT).equals("application/json"))
-                throw new IOException("Unexpected authorization response type");
+                throw new PlanAuthFailure(phase+"_CONTENT_TYPE");
             String encoding=c.getContentEncoding();
             if(encoding!=null&&!encoding.equalsIgnoreCase("identity"))
-                throw new IOException("Unexpected authorization response encoding");
-            if (c.getContentLengthLong()>MAX_BYTES) throw new IOException("Authorization response too large");
+                throw new PlanAuthFailure(phase+"_ENCODING");
+            if (c.getContentLengthLong()>MAX_BYTES) throw new PlanAuthFailure(phase+"_SIZE");
             try (InputStream in=c.getInputStream(); ByteArrayOutputStream out=new ByteArrayOutputStream()) {
                 byte[] b=new byte[4096];
                 for(int n;(n=in.read(b))!=-1;) {
                     if (System.nanoTime()>deadline || out.size()+n>MAX_BYTES)
-                        throw new IOException("Authorization response exceeded limits");
+                        throw new PlanAuthFailure(phase+"_SIZE_OR_TIMEOUT");
                     out.write(b,0,n);
                 }
-                if(System.nanoTime()>deadline)throw new IOException("Authorization response expired");
+                if(System.nanoTime()>deadline)throw new PlanAuthFailure(phase+"_TIMEOUT");
                 return new String(out.toByteArray(),StandardCharsets.UTF_8);
             }
         } catch(IOException e) {
             // Do not propagate provider error bodies or arbitrary exception messages containing credentials.
-            if(e.getMessage()!=null && e.getMessage().matches("ChatGPT authorization HTTP [0-9]{3}"))
-                throw new IOException(e.getMessage());
-            throw new IOException("ChatGPT authorization connection failed");
+            if(e instanceof PlanAuthFailure)throw e;
+            throw new PlanAuthFailure(phase+"_CONNECTION");
         } finally { c.disconnect(); }
     }
 }

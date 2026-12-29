@@ -75,28 +75,36 @@ final class PlanTokenValidation {
         return (RSAPublicKey)KeyFactory.getInstance("RSA").generatePublic(new RSAPublicKeySpec(n,e));
     }
     static Session validate(String response,String jwks,String clientId,String nonce,String expectedSubject)throws IOException{
+        String stage="TOKEN_FIELDS";
         try{
             JsonNode r=object(response);
             if(!"Bearer".equalsIgnoreCase(string(r,"token_type",32)))throw new IllegalArgumentException("Unexpected token type");
             String access=token(r,"access_token"),refresh=token(r,"refresh_token"),identity=token(r,"id_token");
+            stage="TOKEN_SCOPE";
             Set<String> scopes=new HashSet<>(Arrays.asList(string(r,"scope",4096).trim().split(" +")));
             if(!scopes.containsAll(REQUIRED))throw new IllegalArgumentException("Plan permission missing");
+            stage="TOKEN_LIFETIME";
             JsonNode lifetime=r.get("expires_in");
             if(lifetime==null||!lifetime.isIntegralNumber()||!lifetime.canConvertToLong()||
                lifetime.longValue()<=0||lifetime.longValue()>3600)throw new IllegalArgumentException("Invalid lifetime");
+            stage="TOKEN_TRANSACTION";
             if(clientId==null||!clientId.matches("oaiapp_[A-Za-z0-9_-]{1,200}")||nonce==null||nonce.isEmpty())
                 throw new IllegalArgumentException("Invalid transaction");
             // Only use the untrusted header to select a key from the fixed OpenAI JWKS.
+            stage="IDENTITY_HEADER";
             String[] parts=identity.split("\\.",-1);
             if(parts.length!=3)throw new IllegalArgumentException("Invalid identity token");
             for(String part:parts)if(!part.matches("[A-Za-z0-9_-]+"))throw new IllegalArgumentException("Invalid identity token");
             JsonNode header=object(new String(Base64.getUrlDecoder().decode(parts[0]),java.nio.charset.StandardCharsets.UTF_8));
             if(!"RS256".equals(string(header,"alg",20))||header.has("crit")||header.has("jku")||header.has("jwk")||header.has("x5u"))
                 throw new IllegalArgumentException("Unexpected signing algorithm or header");
+            stage="IDENTITY_KEY";
             RSAPublicKey publicKey=key(object(jwks),string(header,"kid",256));
+            stage="IDENTITY_SIGNATURE_OR_CLAIMS";
             DecodedJWT verified=JWT.require(Algorithm.RSA256(publicKey,null))
                 .withIssuer(ISSUER).withAudience(clientId).withClaim("nonce",nonce).build().verify(identity);
             // Strict JSON types and duplicate-field checks, after the library verifies the signature.
+            stage="IDENTITY_CLAIMS";
             JsonNode claims=object(new String(Base64.getUrlDecoder().decode(parts[1]),java.nio.charset.StandardCharsets.UTF_8));
             if(!ISSUER.equals(string(claims,"iss",256))||!nonce.equals(string(claims,"nonce",256)))
                 throw new IllegalArgumentException("Invalid identity claims");
@@ -109,12 +117,15 @@ final class PlanTokenValidation {
             if(exp==null||!exp.isIntegralNumber()||!exp.canConvertToLong()||exp.longValue()<=now)
                 throw new IllegalArgumentException("Expired identity");
             String sub=string(claims,"sub",512);
+            stage="IDENTITY_ACCOUNT";
             if(expectedSubject!=null&&!expectedSubject.equals(sub))throw new IllegalArgumentException("Different account");
-            String email=claims.has("email")?string(claims,"email",512):null;
+            // Email is optional profile metadata; only verified subject identifies the account.
+            JsonNode address=claims.get("email");
+            String email=address!=null&&address.isTextual()&&!address.textValue().trim().isEmpty()&&address.textValue().length()<=512?address.textValue():null;
             return new Session(sub,email,clientId,access,refresh,identity,scopes,now+lifetime.longValue());
         }catch(Exception e){
             // Library exceptions may include untrusted token/claim content.
-            throw new IOException("ChatGPT identity or plan permission could not be verified");
+            throw new PlanAuthFailure(stage);
         }
     }
 }
