@@ -1,21 +1,21 @@
 ## Architecture and developer guide
 
-[Architecture, technology choices, use cases, Mermaid sequence diagrams and decisions](docs/ARCHITECTURE.md) — current offline app, Python build pipeline, Capacitor native bridge, experimental ChatGPT Instant connection and proposed SQLite migration. This guide distinguishes implemented features from planned or unverified capabilities. The earlier Azure/paid API tutor is paused.
+[Architecture, technology choices, C4-style context/container/component views, UML sequence diagrams and decisions](docs/ARCHITECTURE.md) — offline lessons, hands-free Mandarin tutor, Capacitor native bridge, local speech engines, guarded ChatGPT account connection, local progress and the proposed SQLite migration. The guide separates verified previews from ongoing experiments. The earlier Azure/paid API tutor is paused.
 
-## Latest verified Android previews
+## Verified Mandarin Android experiment
 
-- **[CosyVoice Android APK ZIP — 22 December](https://github.com/luke1conroy/KidsTracing/actions/runs/51014281163/artifacts/17531577095)** — includes adaptive conversation progress and replacement offline voices; device and pronunciation acceptance pending.
-- **[Kokoro Android APK ZIP — 22 December](https://github.com/luke1conroy/KidsTracing/actions/runs/51015097870/artifacts/17528821423)** — includes the newer live tutor topic and connection interface. The live backend is not deployed.
+- [29 December graded-voice Android APK ZIP](https://github.com/luke1conroy/KidsTracing/actions/runs/52595748776/artifacts/18177297312) — verified build at [36778ed](https://github.com/luke1conroy/KidsTracing/commit/36778ed903077a180e07d898d60fec039a54dfd3). Local Mandarin speech, bilingual learning support, corrective repetition and guarded account text conversation. User feedback on the short talking flow was positive; this is an experiment, not a main release or comprehensive phone acceptance.
+- [Voice lesson experiment notes](VOICE-LESSON-EXPERIMENT.md).
 
-Sign in to GitHub, extract `app-debug.apk` and install. If an update is rejected due to signing, do not uninstall without considering local progress. Both links are temporary GitHub artifacts. Later builds may include additional changes.
+Sign in to GitHub and extract the APK from the temporary artifact, or use the verified direct APK provided by the project maintainer. If Android rejects an update due to signing, **do not uninstall until you have a verified backup that survives uninstall**. See the [backup and signing section](docs/ARCHITECTURE.md#7-storage-backup-and-install-safety). The upcoming checkpoint/backup preview is not verified by this link.
 
-## Earlier verified previews
+## Earlier previews (historical)
 
-[Download Android APK ZIP](https://github.com/luke1conroy/KidsTracing/actions/runs/50662681603/artifacts/17382615685) — combined 156-entry curriculum, quiz progress and spaced repetition; build passed. Expires January 3, 2027. Device and pronunciation review pending.
+- [CosyVoice Android APK ZIP — 22 December](https://github.com/luke1conroy/KidsTracing/actions/runs/51014281163/artifacts/17531577095)
+- [Kokoro Android APK ZIP — 22 December](https://github.com/luke1conroy/KidsTracing/actions/runs/51015097870/artifacts/17528821423)
+- [Earlier curriculum preview](https://github.com/luke1conroy/KidsTracing/actions/runs/50662681603/artifacts/17382615685)
 
-[Download Android APK ZIP](https://github.com/luke1conroy/KidsTracing/actions/runs/50657515049/artifacts/17379617922) — build passed, expires January 3, 2027. Contains 124 adult vocabulary entries; later changes are not included. Pronunciation and device acceptance pending.
-
-[**Download the earlier verified Android APK (ZIP)**](https://github.com/luke1conroy/KidsTracing/actions/runs/50645432064/artifacts/17374390447) · expires 3 January 2027. Extract `app-debug.apk`.
+The following original KidsTracing guide describes the older tracing release, not the current Mandarin voice experiment.
 
 # KidsTracing
 

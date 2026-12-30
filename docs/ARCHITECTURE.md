@@ -1,57 +1,122 @@
 # KidsTracing / Mandarin Lab — architecture and developer guide
 
-**Status snapshot:** 29 December 2026, Mandarin Lab feature branch, [verified source](https://github.com/luke1conroy/KidsTracing/commit/7b03f3e9ab1277d7540afe24901644ec4613c362). [Validation](https://github.com/luke1conroy/KidsTracing/actions/runs/52497073174) and [CosyVoice Android candidate](https://github.com/luke1conroy/KidsTracing/actions/runs/52497073191) passed. This is a development preview, not a main release or confirmation of physical-device behavior.
+**Status snapshot (30 December 2026).** The graded voice experiment at [36778ed](https://github.com/luke1conroy/KidsTracing/commit/36778ed903077a180e07d898d60fec039a54dfd3) passed its [Android build](https://github.com/luke1conroy/KidsTracing/actions/runs/52595748776). The learner reported that short, flowing spoken turns were substantially better. That is useful subjective feedback, not proof of recognition accuracy, every phone capability or account cost. This is a separate Android experiment, not main. The next checkpoint/backup/adaptive lesson iteration described below is pending integration and device verification.
 
-## 1. Product and current status
+## 1. Product and scope
 
-KidsTracing is the original offline tracing app for children. Mandarin Lab is the adult learning mode: vocabulary, tone and sentence drills, quizzes, guided role-play, spaced review, listening while driving, local learner profiles, XP, streaks and achievements. The current preview includes 20 scripted dialogues and typed/on-device spoken example-reply checking, with pinyin, corrections and bundled audio. Example-reply matching is not pronunciation scoring or an assessment of all valid Mandarin answers.
+KidsTracing is the original offline tracing app for children. Mandarin Lab is the adult learning mode: vocabulary, tone and sentence drills, quizzes, guided role-play, spaced review, listening, local learner profiles, XP, streaks and achievements. Offline lessons remain available without a user account or network. The guided voice tutor is a separate experimental experience: short, natural, alternating spoken turns rather than filling out a form.
 
-The intended online tutor is a separate capability: use the learner's own eligible ChatGPT account, explicitly discovered **Instant only**, with no API key or paid fallback. Today the native sign-in UI supports experimental authorization and model discovery; the in-app conversation preview deliberately makes no provider request. Real Android sign-in, plan-backed text inference and dynamic CosyVoice synthesis remain unverified. Keep offline lessons usable regardless of account availability. The earlier .NET/API-based tutor is a separate developer prototype, not the selected architecture; Azure deployment remains paused.
-
-## 2. Technology choices
-
-| Technology | What it is and where it runs | Why we use it |
+| Capability | Verified graded-voice preview | Upcoming experiment / decision |
 | --- | --- | --- |
-| React + TypeScript | UI components, state, typed learning rules in `src/`; browser/WebView | Reuse one UI across web and Android; compiler checks data contracts. This is **not React Native**. |
-| HTML/CSS | DOM layout and styling, e.g. `src/mandarin-lab.css` | Responsive, accessible, fast iteration without separate native layouts. |
-| Vite + Node/npm | Development server, TypeScript checking, bundling and JS tests; developer/CI, not phone | Fast local feedback and repeatable app builds. |
-| Capacitor | Native Android shell with embedded WebView and plugin bridge | Packages web assets as an APK; lets JS call native Android microphone, text-to-speech and sign-in plugins. Avoid duplicating the React UI. |
-| Java + Android SDK | Native bridge classes under `scripts/android-local-tts/` and `scripts/android-plan-auth/` | Access native device capabilities, platform permissions and secure account handling. Gradle assembles the APK. |
-| Python | Build tooling; audio generation, native plugin installation, pipeline checks | Good for file/data processing, model inference, automation and tests. No Python runtime is needed on the phone for bundled audio. |
-| CosyVoice / Kokoro | Neural TTS used in build workflows to pre-generate pronunciation assets | Natural Mandarin examples without calling a paid speech API in normal practice. CosyVoice synthesis for arbitrary live text is not currently proven on the phone. |
-| Local JSON / WebView localStorage | Current learner, review, quiz, conversation and game state | Simple offline persistence, no backend or database server. |
-| SQLite (proposed) | Embedded relational database on device | Free local persistence and transactions as history grows; migration and backup required. Not implemented yet. |
-| ChatGPT account integration (experimental) | Official subscription-authorized sign-in, native authorization and model-discovery foundation | User-owned account; no shared API key. Model and plan access must be verified, no automatic paid route. |
-| C# / ASP.NET Core (.NET 10) | Earlier loopback-only tutor in `server/` | Preserved prototype; separate API billing, **not required** for current offline or proposed direct plan-backed route. |
-| GitHub Actions | Node, Java, Python, Android SDK, Gradle and artifact pipeline | Automated verification and downloadable debug APK; CI is not a physical phone test. |
-| Azure (paused) | Historical deployment experiments | No current dependency. Reuse only if a later hosting need is demonstrated and approved. |
+| Free-flowing tutor | Local bilingual Sherpa speech recognition, guarded user-account text generation, local Kokoro Mandarin speech and optional local Android English TTS; speaker finishes before mic opens | Preserve short replies and hands-free turn-taking. No simultaneous recording and playback. |
+| Corrective practice | Explicit model-phrase repetition, recognized-text matching, missing/extra/replaced units, per-attempt feedback, scorecard after five exercises | Five-minute active lesson checkpoint; finish current speech, read summary, wait for explicit continue or finish. |
+| Natural language learning | Valid free-form replies aren't scored against arbitrary target words | Two contextual possible answers when helpful, not mandatory; adapt semantic vocabulary, grammar and comprehension difficulty without treating word matches as a proficiency test. |
+| Account | User-owned authorized account, guarded eligible Instant route (or explicitly authorized Sol Low only when Instant unavailable); no paid fallback | Keep one request per eligible independent conversation turn; no extra inference for scoring or summary. |
+| Storage | Profile-scoped local JSON; app uninstall may delete all progress | Local backup/export and validated restore outside uninstallable storage, pending validation. Stable signing setup required. |
+| Voice quality | Local dynamically generated Kokoro speech, previously bundled audio for known phrases | Preserve CosyVoice pre-generated lesson assets where already available; no hosted dynamic synthesis. |
 
-## 3. System context (current vs intended)
+No Azure deployment, cloud speech recognition, shared API key, automatic paid fallback or mandatory sync is required by this design. The app does not fetch historical ChatGPT conversations or memories; its own bounded recent text context is supplied with an authorized response request. The earlier .NET/API-based tutor is a preserved inactive prototype.
+
+## 2. C4-style views
+
+### Level 1 — system context
 
 ```mermaid
 flowchart LR
-  L["Learner"] --> UI
-  subgraph Device["Android device (current)"]
-    UI["React + TypeScript in Capacitor WebView"]
-    UI --> Lessons["Tracing and Mandarin learning logic"]
-    Lessons --> Store["Profile-scoped localStorage JSON"]
-    Lessons --> Audio["Bundled Mandarin recordings"]
-    UI --> Bridge["Capacitor native Java plugins"]
-    Bridge --> Mic["Android on-device recognition"]
-    Bridge --> TTS["Offline Android TTS when available"]
-    Bridge --> Auth["Experimental native account sign-in"]
-  end
-  Auth --> Browser["External browser / official ChatGPT authorization"]
-  Auth --> Models["Eligible Instant model discovery"]
-  UI -. "Future, explicit consent" .-> Responses["Plan-authorized ChatGPT text responses"]
-  Responses -. "Future dynamic speech" .-> TTS
-  Store -. "Proposed migration" .-> SQLite["On-device SQLite"]
-  CI["GitHub Actions / Python build tools"] --> Audio
-  CI --> UI
-  Legacy["Old .NET API / Azure path, paused"] -. "Not required" .- UI
+  Learner["Learner / parent"] --> App["KidsTracing and Mandarin Lab<br/>Android app"]
+  App -->|"Sign-in via approved browser"| OAuth["ChatGPT account authorization"]
+  App -->|"Guarded text only"| Responses["ChatGPT text response service"]
+  Responses -->|"Structured text reply"| App
+  App -->|"Optional local export / restore"| File["User-owned backup file"]
+  CI["GitHub Actions build pipeline"] -->|"Signed preview APK and bundled models"| App
+  Legacy["Old paid API prototype and Azure<br/>Inactive"] -.->|"Not a dependency"| App
 ```
 
-Dotted paths are proposals/legacy, not asserted working runtime dependencies. The account connection does not read the user's historic ChatGPT conversations or memories; this app supplies bounded conversation context when live inference is eventually enabled.
+The account service is the only selected online conversational dependency. An eligible account and explicit consent are required for live replies; connection/plan failure returns the learner to offline practice or an explicit stop. No credentials, transcripts or audio are exported to an app-operated server.
+
+### Level 2 — containers on the Android device
+
+```mermaid
+flowchart TB
+  U["Learner"] --> UI
+  subgraph Device["Android device"]
+    subgraph WebView["Capacitor WebView"]
+      UI["React + TypeScript screens"]
+      Lesson["Lesson and conversation state"]
+      Grade["Local scoring and game rules"]
+      JSON["Profile-scoped structured JSON"]
+      UI --> Lesson --> Grade --> JSON
+      Lesson --> Bridge
+    end
+    subgraph Native["Native Android container / Java"]
+      Bridge["Capacitor plugin bridge"]
+      ASR["Sherpa ONNX bilingual ASR"]
+      Kokoro["Kokoro / Sherpa ONNX Mandarin TTS"]
+      English["Android English TTS<br/>Offline voice if available"]
+      Account["Native account auth and response transport"]
+      Bridge --> ASR
+      Bridge --> Kokoro
+      Bridge --> English
+      Bridge --> Account
+      Assets["Bundled local models and lesson audio"]
+      Assets --> ASR
+      Assets --> Kokoro
+      Backup["Android Storage Access Framework<br/>Upcoming"]
+      Bridge -.-> Backup
+    end
+    JSON -.->|"Allowlisted progress only"| Backup
+  end
+  Account --> Service["ChatGPT authorized text service"]
+  Backup -.-> Documents["User-selected document outside app storage"]
+```
+
+### Level 3 — tutor component responsibilities
+
+```mermaid
+flowchart LR
+  UI["Voice session UI"] --> Turn["Turn coordinator"]
+  Turn --> Audio["Local speech playback"]
+  Turn --> Mic["Recognition / permission controller"]
+  Mic --> Turn
+  Turn --> Router["Local command and practice router"]
+  Router --> Grader["Explicit model-phrase grader"]
+  Grader --> Score["Attempts and scorecard / game state"]
+  Router --> Guard["Consent, model, quota and session guard"]
+  Guard --> Native["Authorized text bridge"]
+  Native --> Validate["Validate structured response"]
+  Validate --> Turn
+  Turn -.-> Checkpoint["Five-minute active window<br/>Upcoming"]
+  Checkpoint -.-> Score
+  Score --> UI
+  Score --> Persist["Local profile state"]
+  Validate -.-> Suggestions["Validated contextual choices<br/>Upcoming"]
+  Suggestions -.-> Turn
+  Persist -.-> Backup["Versioned backup / restore<br/>Upcoming"]
+```
+
+Components are responsibilities, not claims of a separate microservice. Dotted lines denote planned or upcoming behavior. Keep the learning logic testable as pure TypeScript and native plugins responsible for Android/framework/device interactions.
+
+## 3. Technology choices
+
+| Technology | What it is and where it runs | Why we use it |
+| --- | --- | --- |
+| React + TypeScript | UI components, state and typed learning rules in browser/WebView | Reuse one UI on web and Android; compiler checks contracts. **Not React Native.** |
+| HTML/CSS | DOM layout and styling | Responsive and accessible without two sets of native screens. |
+| Vite + Node/npm | Development server, TypeScript checking, bundling and JS tests | Repeatable builds and fast local feedback; not a phone runtime. |
+| Capacitor | Native Android shell with embedded WebView and plugin bridge | JavaScript asks for a microphone or speech function through plugin; native Android handles permissions/hardware and returns the result to JavaScript. Not a CI/CD build tool. |
+| Java + Android SDK | Native bridge classes under Android plugin scripts | Access microphone, neural models, local TTS, browser authorization, protected native state and document picker. Gradle assembles the APK. |
+| Sherpa ONNX | On-device native speech inference | No cloud speech calls; bilingual input with suitable model bundles. |
+| Kokoro neural TTS | Local Mandarin synthesis for fresh tutor text | Natural dynamic voice without computer, cloud speech API or per-utterance fee. Phone latency and voice quality must be measured, not assumed. |
+| CosyVoice | Build-time synthesis of known pronunciation/lesson assets | Preserve natural pre-generated examples; not a hosted live dependency. |
+| Android TTS | Separate English meaning/instruction playback | Avoid asking Mandarin voice to pronounce unrelated English text. Require local voice availability or show/communicate fallback clearly. |
+| Python | Build tooling: audio generation, native plugin installation, pipeline checks | File/data processing, repeatable automation; no Python runtime on the phone. |
+| Local JSON / WebView localStorage | Current profile progress, reviews, conversation and games | Simple offline persistence, no database server. Must survive version migration through backup. |
+| Android Storage Access Framework (upcoming) | File picker for user-owned export/restore | Keep progress outside uninstallable storage without granting broad filesystem permissions. |
+| SQLite (future) | Embedded relational database on phone | Transactions and structured learning history; no cloud dependency. |
+| ChatGPT account integration | Native authorization and authorized guarded text response | Own eligible account, no shared API key; plan and credits must be checked. |
+| C# / ASP.NET Core | Earlier loopback-only tutor in `server/` | Preserved prototype with separate API billing, not current runtime. |
+| GitHub Actions | Node, Java, Python, Android SDK, Gradle and artifacts | Automated verification and download packaging; CI does not establish phone acceptance. |
+| Azure | Paused historical deployment experiments | No current dependency; no extra resource or deployment without approval. |
 
 ## 4. Repository map
 
@@ -64,7 +129,7 @@ Dotted paths are proposals/legacy, not asserted working runtime dependencies. Th
 | `src/mandarin-game.ts`, `mandarin-game-ui.tsx`, `mandarin-rewards.ts` | XP, level, streak, achievements, weekly quests and reward UI |
 | `src/mandarin-conversation.tsx`, `mandarin-plan-preview.tsx`, `mandarin-plan-reply.ts` | Scripted practice and reply checking |
 | `src/mandarin-local-speech.ts`, `mandarin-speech-session.ts`, `mandarin-voice.ts` | Speech capture orchestration, late-result protection, audio playback |
-| `src/mandarin-plan-sign-in.tsx`, `mandarin-plan-conversation.ts` | Experimental account UI and pure structured response protocol; not live inference |
+| `src/mandarin-plan-sign-in.tsx`, `mandarin-plan-conversation.ts` | Account UI and guarded structured text protocol |
 | [scripts/android-local-tts](../scripts/android-local-tts), [scripts/android-plan-auth](../scripts/android-plan-auth) | Java native plugins and authorization/HTTP foundation; generated Android project populated by installers |
 | [scripts/generate-cosyvoice-audio.py](../scripts/generate-cosyvoice-audio.py), `scripts/generate-dialogue-audio.py`, `scripts/generate-pronunciation.py` | Python neural audio generation and packaging |
 | [src/pronunciation-data](../src/pronunciation-data), `src/mandarin-data.json` | Bundled assets and curriculum data |
@@ -72,77 +137,106 @@ Dotted paths are proposals/legacy, not asserted working runtime dependencies. Th
 | [server](../server), [CHATGPT-DIRECT-INTEGRATION.md](../CHATGPT-DIRECT-INTEGRATION.md) | Historical local paid-API prototype and direct-account integration notes |
 | [.github/workflows](../.github/workflows), `capacitor.config.ts`, `package.json` | Build and Android packaging |
 
-## 5. Runtime sequence diagrams
 
-### UC-01: Complete a guided Mandarin dialogue (current)
+## 5. UML-style interaction sequences
 
-```mermaid
-sequenceDiagram
-  actor Learner
-  participant UI as Guided conversation
-  participant Audio as Local audio playback
-  participant Speech as Native speech plugin
-  participant Check as Example reply matcher
-  participant Progress as Local learning state
-  Learner->>UI: Choose profile and scenario
-  UI->>Audio: Play bundled prompt
-  alt Speak reply
-    Learner->>UI: Speak your reply
-    UI->>Speech: Check permission and start on-device
-    Learner->>UI: Stop and check
-    UI->>Speech: Stop recognition
-    Speech-->>UI: Recognized text
-  else Type reply
-    Learner->>UI: Enter Mandarin or tone-marked pinyin
-  end
-  UI->>Check: Compare transcript with example
-  alt Example matches
-    Check-->>UI: Correct
-    UI->>Progress: Update result and progress
-    UI-->>Learner: Feedback and continue
-  else Different or unavailable
-    Check-->>UI: Different from example
-    UI-->>Learner: Show pinyin and example, retry or choose
-  end
-  Learner->>UI: Finish dialogue
-  UI->>Progress: Save completed session and review state
-```
-
-Speech availability depends on the phone and installed Mandarin recognition data. No cloud recognition fallback from the app. A recognition failure is not proof of wrong speech; valid alternative replies may differ from the example. Offline preview history is component memory; guided dialogue scores and missed replies have persisted per-profile storage.
-
-### UC-02: Connect account then use Instant (sign-in/model discovery implemented; conversation proposed)
+### UC-01: Live voice turn (implemented graded-voice preview)
 
 ```mermaid
 sequenceDiagram
   actor Learner
-  participant UI as React sign-in UI
-  participant Native as Android plan auth
-  participant Browser as Official browser authorization
-  participant Plan as ChatGPT plan service
-  Learner->>UI: Consent, continue with ChatGPT
-  UI->>Native: Begin authorization
-  Native->>Browser: Open official sign-in
-  Browser-->>Native: Authorization callback
-  Native->>Native: Verify callback, token and account
-  Native-->>UI: Verified or failed status
-  Learner->>UI: Check Instant models
-  UI->>Native: Discover eligible models
-  Native->>Plan: Authorized model discovery
-  Native-->>UI: Explicitly labelled Instant models or none
-  Note over UI,Plan: Current preview stops here
-  opt Future explicit live reply after credit safeguards
-    Learner->>UI: Speak or type and submit
-    UI->>Native: Bounded text history and selected Instant model
-    Native->>Plan: Official plan-backed response
-    Plan-->>Native: Structured streaming response
-    Native-->>UI: Mandarin, pinyin, English, correction
-    UI-->>Learner: Display and available local audio
+  participant UI as Turn coordinator
+  participant ASR as Local bilingual Sherpa ASR
+  participant Guard as Native authorization and guard
+  participant Model as ChatGPT authorized text
+  participant TTS as Local Kokoro Mandarin / English TTS
+  Learner->>UI: Start consented lesson
+  UI->>TTS: Speak short Mandarin prompt and optional English
+  TTS-->>UI: Playback finished
+  UI->>ASR: Open microphone
+  Learner->>ASR: Natural spoken answer
+  ASR-->>UI: Recognized text
+  alt Valid independent reply and consent
+    UI->>Guard: Bounded conversation text and eligible model
+    Guard->>Model: Authorized text request, store false
+    Model-->>Guard: Structured streamed reply
+    Guard-->>UI: Validated Chinese, pinyin, meaning, correction
+    UI->>TTS: Play Mandarin then optional English
+  else No reliable text or guard failure
+    UI-->>Learner: Explain locally, retry or offline option
+  end
+  TTS-->>UI: All speech ends before next microphone turn
+```
+
+No automatic retries, paid provider or unauthorized model fallback. Network carries text, not recorded microphone audio. Guarded live text requests require eligible model, consent and verified account/credit controls. [Official app usage guide](https://help.openai.com/en/articles/20001542-using-your-chatgpt-plan-in-other-apps-and-sites): app usage is not guaranteed unlimited; where available, a per-app limit below 100% prevents that app from using purchased credits. Prior transport discarded numeric usage fields, so no reliable historical token or monetary cost calculation is available. Upcoming usage summary may display actual completed-response usage counts only if supplied, never infer euro cost.
+
+### UC-02: Correction, choice, explicit repeat (existing correction, upcoming contextual choices)
+
+```mermaid
+sequenceDiagram
+  actor Learner
+  participant Turn as Voice coordinator
+  participant Grade as Local recognized-text matcher
+  participant Audio as Local speech
+  participant Progress as Local scorecard
+  Turn->>Audio: Explain correct model phrase and request repeat
+  Audio-->>Turn: Speech ends
+  Learner->>Turn: Recognized repeat
+  alt No reliable transcript
+    Turn-->>Learner: Ungraded, try again or skip
+  else Explicit repeat target
+    Turn->>Grade: Compare normalized expected and recognized units
+    Grade-->>Turn: Matched, missing, substituted and extra units
+    Turn->>Progress: Record attempt and transparent score
+    alt Retry needed
+      Turn->>Audio: Correct phrase and short English guidance
+      Audio-->>Turn: Speech ends
+      Learner->>Turn: Say it again, skip or stop
+    else Completed or retry limit reached
+      Turn->>Progress: Complete exercise once
+      Turn->>Audio: Brief feedback and next natural question
+    end
+  end
+  opt Upcoming help from validated current reply
+    Turn->>Audio: Two short possible answers when useful
+    Learner->>Turn: Choose, speak one, or use own Mandarin
   end
 ```
 
-No automatic model upgrade, paid fallback, token logging, or API key. Current sign-in UI states session is held in memory and lost on app close. Persistent secure credential handling, Android callback and account-specific generation require verification. Before any live request, confirm eligible Instant, user consent, plan usage and credit settings. [Official app usage guide](https://help.openai.com/en/articles/20001542-using-your-chatgpt-plan-in-other-apps-and-sites): app usage is not guaranteed unlimited; where available, a per-app limit below 100% prevents that app from using purchased credits. On missing model, quota failure or invalid stream, return to offline practice.
+Grade only a clearly identified repetition task. Ignore punctuation differences and avoid treating silence/recognition errors as wrong words. Show expected phrase, recognized phrase, substitutions, missing and additional units and a transparent score denominator. A correct alternate independent reply may be valid even when it differs from an example. Word matching checks recognition output, not tone, phoneme or accent accuracy. Do not equate any score with Mandarin proficiency. The two suggestions must be from the validated existing response or a relevant local lesson; no added provider call merely to obtain options. Adaptive challenge should use learner-selected starting level and recent independent conversational understanding (vocabulary, comprehension, grammar), not automatic escalation on a good repetition score. Offer manual level choice and help.
 
-### UC-03: Build the Android app — where Python fits (current)
+### UC-03: Five-minute checkpoint (upcoming, pending integration and physical-phone verification)
+
+```mermaid
+sequenceDiagram
+  actor Learner
+  participant Coach as Active turn coordinator
+  participant Timer as Five-minute active lesson timer
+  participant Score as Local attempts and XP
+  participant Audio as Local voice output
+  Learner->>Coach: Start a lesson
+  Coach->>Timer: Start active window
+  loop Natural learning turns
+    Coach->>Score: Record graded practice where applicable
+    Timer-->>Coach: Window expires
+  end
+  Coach->>Coach: Finish current speech / turn safely
+  Coach->>Score: Finalize window once
+  Score-->>Coach: Attempts, graded words, progress and XP
+  Coach->>Audio: Read concise summary, ask continue or finish
+  Learner->>Coach: Explicit continue, finish or stop
+  alt Continue
+    Coach->>Timer: Start fresh window
+  else Finish or no consent
+    Coach->>Coach: Pause; do not extend silently
+  end
+```
+
+A checkpoint is not a new conversation inference. No provider request for scorecards, repeated local exercises or local continue/stop handling. Set language/voice, session and help preferences while parked; do not interact with the screen while driving. Cancel must stop pending microphone/audio and prevent unintended late-result submission.
+
+## 6. Build workflow and Python
+
+### UC-04: Build the Android app — where Python fits (current)
 
 ```mermaid
 sequenceDiagram
@@ -165,23 +259,36 @@ sequenceDiagram
 
 Python does not serve the React UI at runtime. It is an excellent learning area for Python: inspect the generator CLI, data extraction, caching, dependency management and validation; inspect installer scripts for pathlib, text transformations, repeatable changes and tests. Start with reading small input/outputs and unit tests rather than running an expensive complete model generation just to learn.
 
-## 6. Storage and gamification
+
+## 7. Storage, backup and install safety
+
+Current persistence is structured JSON, not MongoDB or SQLite. Use per-learner data namespaces; game state in `mandarin-game.ts` tracks XP, level, streaks, weekly quests and badges. The newer voice exercise summaries are local. Upcoming checkpoint scoring must count each completed exercise/window only once, record the attempts honestly and reward participation/improvement rather than claiming pronunciation proficiency.
+
+**Important:** debug APKs produced on ephemeral CI runners may have different signing identities. Android can reject a replacement update even if the package identifier is unchanged. Uninstalling to force installation deletes app-local state.
+
+**Upcoming backup implementation (not yet verified):** a versioned, allowlisted JSON export through Android's Storage Access Framework to a user-owned document location outside internal app storage. Import previews/validates schema and learner progress before explicit confirmation and replacement; preserve old data on validation/write failure. Do not export account tokens, auth secrets, raw audio or unrelated files. Keep and verify a backup before uninstalling. A new APK with backup support cannot recover already-deleted data or automatically export from an old app that lacks that feature.
 
 ```mermaid
-flowchart TD
-  A["Select local learner"] --> B["Load profile-scoped JSON"]
-  B --> C["Daily plan / quiz / dialogue"]
-  C --> D["Attempt or completed exercise"]
-  D --> E["Learning and review logic"]
-  D --> F["Game state: XP, streak, quests"]
-  E --> G["Persist local progress and due reviews"]
-  F --> G
-  G --> H["Updated Today and Progress screens"]
+sequenceDiagram
+  actor Learner
+  participant App as Local progress
+  participant SAF as Android document picker
+  participant File as User-owned backup document
+  Learner->>App: Export progress
+  App->>SAF: Choose destination
+  SAF->>File: Write versioned allowlisted JSON
+  File-->>App: Export result
+  Learner->>App: Import existing backup
+  App->>SAF: Select document
+  File-->>App: Read data for validation
+  App-->>Learner: Preview profiles and counts
+  Learner->>App: Explicit confirmation
+  App->>App: Restore validated data or retain original on failure
 ```
 
-Currently the device stores structured JSON, not MongoDB and not SQLite. Game rules in `mandarin-game.ts` calculate XP and levels, streaks, weekly quests and badges; a separate per-phrase reward avoids repeating the same speaking reward within a day. No need for remote sync to support one device.
+**Signing decision:** use a stable, private preview signing key protected in durable secure storage and referenced by protected CI secrets. Never commit signing keys or passwords, create an insecure shared deterministic production key, or assume two APKs match. Verify package ID and certificate fingerprint for upgrade compatibility. Until stable signing is configured and upgrade-tested, stop when update prompts ask for uninstall; preserve progress first. An existing older debug build may permit a separately authorized local recovery/export, if it still exists; do not promise recovery without testing.
 
-**Proposed SQLite migration, not done:** maintain a local repository interface and versioned schema. Possible logical entities: learner, lesson, attempt, review schedule, conversation summary, game event, preferences. Keep transcript retention optional and local; store account tokens separately in protected native storage, never in the progress DB or export. Import old JSON transactionally and idempotently; back up, validate profile totals and preserve original data until success. Add user-controlled export/restore; cross-device sync only if a real requirement emerges.
+**Future SQLite:** keep repository interfaces and migration transactional/idempotent. Local entities may include learner, lesson, attempt, review schedule, session summary, game event and preferences. Backup before migration, validate counts and totals, keep old data until success. Cross-device sync only for demonstrated need.
 
 ```mermaid
 erDiagram
@@ -194,28 +301,28 @@ erDiagram
   LEARNER ||--|| PREFERENCES : owns
 ```
 
-Conceptual proposed model, not an actual schema.
+Conceptual future schema, not implemented SQLite.
 
-## 7. Decision records and use cases
+## 8. Decisions and roadmap
 
-| Decision | Rationale | State / tradeoff |
+| Decision | Why | State |
 | --- | --- | --- |
-| ADR-01 React + Capacitor | Share web UI with Android; native APIs through plugins | Accepted; WebView/native permissions need device tests |
-| ADR-02 Offline first | Lessons usable without network; no server cost | Accepted; bundled voice only covers known content |
-| ADR-03 User-owned ChatGPT account, Instant only | Avoid separate paid API; simple sign-in | Target; official plan eligibility and Android integration must be tested |
-| ADR-04 No Azure deployment by default | Avoid idle/usage costs and earlier paid voice route | Accepted hold; preserve existing resources until cost/dependency review |
-| ADR-05 Local SQLite, no sync | Structured history; transactions; a single-device database is sufficient | Proposed; migration/export acceptance outstanding |
-| ADR-06 Game-like UI | Motivate short daily practice and visible learning progression | Existing XP/streak/quests; expand only where it improves learning |
-| ADR-07 Reuse bundled speech before considering dynamic hosting | Avoid hidden cost and unnecessary infrastructure | Current static pack; dynamic CosyVoice still unverified |
+| React + Capacitor | Shared UI and native device bridge | Accepted |
+| Offline first | Low cost and robust practice | Accepted |
+| Authorized learner account and guarded eligible model | No separate paid API or shared key | Experimental, verify account eligibility and limits |
+| Local Kokoro dynamic speech plus bundled CosyVoice assets | Natural Mandarin, no hosted voice service | Experiment, device voice quality/latency acceptance needed |
+| Local score and adaptive semantic challenge | Practice, not a pronunciation examination | Current repeat scoring; next checkpoint & contextual challenge candidate |
+| Local persistence and durable backup | Preserve learner progress through releases | JSON existing; backup and stable signing pending validation |
+| No Azure by default | Avoid idle/usage costs | Accepted hold |
+| Local SQLite and no mandatory sync | Reliable structured history without server | Future migration |
 
-Additional use cases: UC-04 offline vocabulary quiz (update review and XP, confirm persistence after restart); UC-05 wrong response (immediate correction, replay example, retry, no false pronunciation claim); UC-06 learner profile switch (no progress bleed); UC-07 passive driving lesson (configure while parked, no interaction while driving); UC-08 proposed backup/restore (same profile totals, no auth credentials); UC-09 proposed sharing (each user has own eligible account, no centralized usage/payment or data sync; distribution and model licence review first).
+Next: test the full checkpoint/retry/choices/authentication/cancellation/English playback path on a real phone; measure response latency and naturalness; verify local progress restore and same-signer upgrade; spaced review of missed words; weekly first/final attempt score and practice coverage; adaptive English support; later true pronunciation/tone coaching only with an appropriate validated assessment model. Track token/usage metrics only when explicitly returned. A separate developer review is required before distribution to other accounts, including model licensing and plan eligibility.
 
-## 8. Develop, test, extend
+## 9. Develop and validate
 
-- Local web: Node 24, `npm ci`, `npm run dev`, `npm test`, `npm run build`.
-- Android packaging: `npx cap add android` if not generated, follow CI's native installers, `npx cap sync android`, Gradle; use [workflow source](../.github/workflows/cosyvoice-preview.yml) as the exact reference for model preparation and build inputs.
-- Validate on phone: install preview alongside original, verify profiles persist, offline lesson, mic permission/denial, Stop and check, double tap protection, typed fallback, audio quality and account browser return. CI doesn't establish runtime permissions or live speech quality.
-- Before first live tutor: confirm Instant eligibility and no purchased credits or API fallback; verify one permitted plan-backed response, usage attribution, no unexpected charge. No deployment until approved.
-- Keep this architecture guide, Mermaid diagrams and decision states current when behavior changes. Extend with focused design records for SQLite migration, native authentication, audio pipeline and onboarding. Prefer docs-only changes without invoking unnecessary Android CI.
+- Node 24, `npm ci`, `npm run dev`, `npm test`, `npm run build`.
+- Android packaging: `npx cap add android` if not generated, follow CI's native installers, `npx cap sync android`, Gradle; see the exact current workflows under [.github/workflows](../.github/workflows).
+- Test actual phone: permissions, microphone after playback, short turns, correct/retry/skip/cancel, English voice selection, input errors, model and consent guards, five-minute checkpoint and explicit continuation, persistence/restart, backup round-trip and upgrade identity. Verify offline operation separately from account inference; do not make real account requests as part of routine CI.
+- Preserve the experiment branch and existing main until the learner's go/no-go. Update diagrams and decision states alongside behavior.
 
-See [existing README](../README.md), [pronunciation documentation](../PRONUNCIATION.md), [Mandarin progress notes](mandarin-progress.md) and [direct integration foundation](../CHATGPT-DIRECT-INTEGRATION.md).
+See [README](../README.md), [voice lesson experiment notes](../VOICE-LESSON-EXPERIMENT.md), [pronunciation documentation](../PRONUNCIATION.md), [Mandarin progress notes](mandarin-progress.md) and [direct integration foundation](../CHATGPT-DIRECT-INTEGRATION.md).
