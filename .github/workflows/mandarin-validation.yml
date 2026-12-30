@@ -3,7 +3,7 @@ on:
   pull_request:
     branches: [main]
   push:
-    branches: [feature/mandarin-lab, experiment/kokoro-on-device, experiment/mandarin-graded-voice, experiment/mandarin-five-minute-voice, experiment/mandarin-radio, experiment/mandarin-radio-model-choice, experiment/mandarin-radio-simple-player, experiment/mandarin-radio-source-search, experiment/mandarin-radio-source-only]
+    branches: [feature/mandarin-lab, experiment/kokoro-on-device, experiment/mandarin-graded-voice, experiment/mandarin-five-minute-voice, experiment/mandarin-radio, experiment/mandarin-radio-model-choice, experiment/mandarin-radio-simple-player, experiment/mandarin-radio-source-search, experiment/mandarin-radio-source-only, experiment/mandarin-radio-search-evidence]
   workflow_dispatch:
 permissions:
   contents: read
@@ -82,7 +82,7 @@ jobs:
           path: src/pronunciation-data/adult-dialogue.json
           key: kokoro-dialogue-v2-${{ hashFiles('scripts/generate-dialogue-audio.py', 'src/mandarin-scenarios.ts', 'src/mandarin-drills.ts') }}
       - name: Retrieve exact previous voice preview audio pack
-        if: (github.ref == 'refs/heads/experiment/mandarin-five-minute-voice' || github.ref == 'refs/heads/experiment/mandarin-radio' || github.ref == 'refs/heads/experiment/mandarin-radio-model-choice' || github.ref == 'refs/heads/experiment/mandarin-radio-simple-player' || github.ref == 'refs/heads/experiment/mandarin-radio-source-search' || github.ref == 'refs/heads/experiment/mandarin-radio-source-only') && steps.dialogue-cache.outputs.cache-hit != 'true'
+        if: (github.ref == 'refs/heads/experiment/mandarin-five-minute-voice' || github.ref == 'refs/heads/experiment/mandarin-radio' || github.ref == 'refs/heads/experiment/mandarin-radio-model-choice' || github.ref == 'refs/heads/experiment/mandarin-radio-simple-player' || github.ref == 'refs/heads/experiment/mandarin-radio-source-search' || github.ref == 'refs/heads/experiment/mandarin-radio-source-only' || github.ref == 'refs/heads/experiment/mandarin-radio-search-evidence') && steps.dialogue-cache.outputs.cache-hit != 'true'
         continue-on-error: true
         uses: actions/download-artifact@v4
         with:
@@ -132,7 +132,7 @@ jobs:
         run: python scripts/install-android-plan-auth.py
       - run: npx cap sync android
       - name: Install experimental on-device Kokoro model and runtime
-        if: (github.ref == 'refs/heads/experiment/kokoro-on-device' || github.ref == 'refs/heads/experiment/mandarin-graded-voice' || github.ref == 'refs/heads/experiment/mandarin-five-minute-voice' || github.ref == 'refs/heads/experiment/mandarin-radio' || github.ref == 'refs/heads/experiment/mandarin-radio-model-choice' || github.ref == 'refs/heads/experiment/mandarin-radio-simple-player' || github.ref == 'refs/heads/experiment/mandarin-radio-source-search' || github.ref == 'refs/heads/experiment/mandarin-radio-source-only')
+        if: (github.ref == 'refs/heads/experiment/kokoro-on-device' || github.ref == 'refs/heads/experiment/mandarin-graded-voice' || github.ref == 'refs/heads/experiment/mandarin-five-minute-voice' || github.ref == 'refs/heads/experiment/mandarin-radio' || github.ref == 'refs/heads/experiment/mandarin-radio-model-choice' || github.ref == 'refs/heads/experiment/mandarin-radio-simple-player' || github.ref == 'refs/heads/experiment/mandarin-radio-source-search' || github.ref == 'refs/heads/experiment/mandarin-radio-source-only' || github.ref == 'refs/heads/experiment/mandarin-radio-search-evidence')
         run: |
           curl --fail --location --retry 3 https://github.com/k2-fsa/sherpa-onnx/releases/download/v2.0.4/sherpa-onnx-2.0.4.aar -o /tmp/sherpa-onnx.aar
           model=sherpa-onnx-streaming-zipformer-small-bilingual-zh-en-2023-02-16
@@ -233,7 +233,7 @@ jobs:
         if: always()
         run: rm -f "$RUNNER_TEMP/mandarin-preview.jks"
       - name: Verify experimental APK contains both local voice models
-        if: (github.ref == 'refs/heads/experiment/kokoro-on-device' || github.ref == 'refs/heads/experiment/mandarin-graded-voice' || github.ref == 'refs/heads/experiment/mandarin-five-minute-voice' || github.ref == 'refs/heads/experiment/mandarin-radio' || github.ref == 'refs/heads/experiment/mandarin-radio-model-choice' || github.ref == 'refs/heads/experiment/mandarin-radio-simple-player' || github.ref == 'refs/heads/experiment/mandarin-radio-source-search' || github.ref == 'refs/heads/experiment/mandarin-radio-source-only')
+        if: (github.ref == 'refs/heads/experiment/kokoro-on-device' || github.ref == 'refs/heads/experiment/mandarin-graded-voice' || github.ref == 'refs/heads/experiment/mandarin-five-minute-voice' || github.ref == 'refs/heads/experiment/mandarin-radio' || github.ref == 'refs/heads/experiment/mandarin-radio-model-choice' || github.ref == 'refs/heads/experiment/mandarin-radio-simple-player' || github.ref == 'refs/heads/experiment/mandarin-radio-source-search' || github.ref == 'refs/heads/experiment/mandarin-radio-source-only' || github.ref == 'refs/heads/experiment/mandarin-radio-search-evidence')
         run: |
           python - <<'PY'
           import zipfile
@@ -249,7 +249,7 @@ jobs:
           PY
       - uses: actions/upload-artifact@v4
         with:
-          name: ${{ (github.ref == 'refs/heads/experiment/kokoro-on-device' || github.ref == 'refs/heads/experiment/mandarin-graded-voice' || github.ref == 'refs/heads/experiment/mandarin-five-minute-voice' || github.ref == 'refs/heads/experiment/mandarin-radio' || github.ref == 'refs/heads/experiment/mandarin-radio-model-choice' || github.ref == 'refs/heads/experiment/mandarin-radio-simple-player' || github.ref == 'refs/heads/experiment/mandarin-radio-source-search' || github.ref == 'refs/heads/experiment/mandarin-radio-source-only') && 'Mandarin-Lab-Voice-Lesson-experiment' || 'KidsTracing-MandarinLab-debug' }}
+          name: ${{ (github.ref == 'refs/heads/experiment/kokoro-on-device' || github.ref == 'refs/heads/experiment/mandarin-graded-voice' || github.ref == 'refs/heads/experiment/mandarin-five-minute-voice' || github.ref == 'refs/heads/experiment/mandarin-radio' || github.ref == 'refs/heads/experiment/mandarin-radio-model-choice' || github.ref == 'refs/heads/experiment/mandarin-radio-simple-player' || github.ref == 'refs/heads/experiment/mandarin-radio-source-search' || github.ref == 'refs/heads/experiment/mandarin-radio-source-only' || github.ref == 'refs/heads/experiment/mandarin-radio-search-evidence') && 'Mandarin-Lab-Voice-Lesson-experiment' || 'KidsTracing-MandarinLab-debug' }}
           path: android/app/build/outputs/apk/debug/app-debug.apk
           if-no-files-found: error
           retention-days: 14

@@ -59,13 +59,28 @@ public final class PlanInferenceHttpTest {
         try{http.models(null,true);throw new AssertionError();}catch(IOException expected){}
         var searchBody=PlanInferenceHttp.radioSearchBody(solRequest,Set.of(PlanInferenceHttp.SOL));
         check(searchBody.path("tools").size()==1&&searchBody.path("tools").get(0).path("type").asText().equals("web_search"));
+        check(searchBody.path("tool_choice").asText().equals("required")&&searchBody.path("include").get(0).asText().equals("web_search_call.action.sources"));
         check(searchBody.path("reasoning").path("effort").asText().equals("low")&&!searchBody.has("max_tool_calls")&&!searchBody.has("max_output_tokens"));
         try{http.radioSearch(null,true,false,solRequest,Set.of(PlanInferenceHttp.SOL));throw new AssertionError();}catch(IOException expected){}
         String cited="data: {\"type\":\"response.completed\",\"response\":{\"status\":\"completed\",\"output\":[{\"type\":\"web_search_call\",\"status\":\"completed\",\"action\":{\"type\":\"search\"}},{\"type\":\"message\",\"status\":\"completed\",\"role\":\"assistant\",\"content\":[{\"type\":\"output_text\",\"text\":\"你好\",\"annotations\":[{\"type\":\"url_citation\",\"url\":\"https://example.org/article\",\"title\":\"Example\"}]}]}]}}\n\n";
         check(PlanInferenceHttp.completedReply(delta+cited,true).citations.get(0).url.equals("https://example.org/article"));
-        for(String invalid:new String[]{delta+done,delta+cited.replace("web_search_call","other"),delta+cited.replace("url_citation","other"),delta+cited.replace("https://example.org/article","https://127.0.0.1/x"),delta+cited.replace("\"text\":\"你好\"","\"text\":\"不同\""),delta+cited.replace("\"type\":\"web_search_call\",\"status\":\"completed\"","\"type\":\"web_search_call\",\"status\":\"failed\"")}){
+        for(String invalid:new String[]{delta+done,delta+cited.replace("web_search_call","other"),delta+cited.replace("url_citation","other"),delta+cited.replace("https://example.org/article","https://127.0.0.1/x"),delta+cited.replace("\"type\":\"web_search_call\",\"status\":\"completed\"","\"type\":\"web_search_call\",\"status\":\"failed\"")}){
             try{PlanInferenceHttp.completedReply(invalid,true);throw new AssertionError("Ungrounded search accepted");}catch(IOException expected){}
         }
+        // Official streaming shapes: completion event has no action or duplicated final output.
+        String ws="data: {\"type\":\"response.web_search_call.completed\",\"output_index\":0,\"item_id\":\"ws_123\",\"sequence_number\":2}\n\n";
+        String messageDelta="data: {\"type\":\"response.output_text.delta\",\"item_id\":\"msg_123\",\"output_index\":1,\"content_index\":0,\"sequence_number\":3,\"delta\":\"你好\"}\n\n";
+        String ann="data: {\"type\":\"response.output_text.annotation.added\",\"item_id\":\"msg_123\",\"output_index\":1,\"content_index\":0,\"annotation_index\":0,\"sequence_number\":4,\"annotation\":{\"type\":\"url_citation\",\"start_index\":0,\"end_index\":2,\"url\":\"https://example.org/article\",\"title\":\"Example\"}}\n\n";
+        check(PlanInferenceHttp.completedReply(ws+messageDelta+ann+done,true).citations.get(0).url.equals("https://example.org/article"));
+        String searchDone="data: {\"type\":\"response.output_item.done\",\"output_index\":0,\"item\":{\"id\":\"ws_123\",\"type\":\"web_search_call\",\"status\":\"completed\",\"action\":{\"type\":\"search\",\"sources\":[{\"type\":\"url\",\"url\":\"https://example.org/article\"}]}},\"sequence_number\":2}\n\n";
+        check(PlanInferenceHttp.completedReply(searchDone+messageDelta+done,true).citations.get(0).url.equals("https://example.org/article"));
+        String itemDone="data: {\"type\":\"response.output_item.done\",\"output_index\":1,\"item\":{\"id\":\"msg_123\",\"status\":\"completed\",\"type\":\"message\",\"role\":\"assistant\",\"content\":[{\"type\":\"output_text\",\"text\":\"你好\",\"annotations\":[{\"type\":\"url_citation\",\"url\":\"https://example.org/article\",\"title\":\"Example\"}]}]},\"sequence_number\":4}\n\n";
+        check(PlanInferenceHttp.completedReply(ws+messageDelta+itemDone+done,true).citations.size()==1);
+        for(String invalid:new String[]{messageDelta+ann+done,ws+messageDelta+done,ws+messageDelta+ann.replace("msg_123","msg_unrelated")+done,ws+messageDelta+ann.replace("url_citation","file_citation")+done,ws+messageDelta+ann.replace("https://example.org/article","https://127.0.0.1/x")+done}){
+            try{PlanInferenceHttp.completedReply(invalid,true);throw new AssertionError("Ungrounded stream accepted");}
+            catch(PlanAuthFailure e){check(e.code.startsWith("TUTOR_SEARCH_")&&e.code.contains("_completed")&&!e.code.contains("example.org")&&!e.code.contains("你好"));}
+        }
+        check(PlanInferenceHttp.completedReply(delta+cited.replace("\"text\":\"你好\"","\"text\":\"你好 [citation]\""),true).citations.size()==1);
         System.out.println("Inference protocol tests passed without network.");
     }
 }

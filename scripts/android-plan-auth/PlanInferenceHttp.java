@@ -86,6 +86,8 @@ final class PlanInferenceHttp {
         ObjectNode body=requestBody(raw,available);
         if(body.path("input").size()!=1||!"user".equals(body.path("input").get(0).path("role").asText()))throw new PlanAuthFailure("TUTOR_INVALID_REQUEST");
         body.putArray("tools").addObject().put("type","web_search");
+        // Sole tool is web_search: required prevents a model-only answer. Sources are provider metadata.
+        body.put("tool_choice","required");body.putArray("include").add("web_search_call.action.sources");
         return body;
     }
     String respond(PlanTokenValidation.Session session,boolean consent,String raw,Set<String> available)throws IOException{
@@ -125,7 +127,7 @@ final class PlanInferenceHttp {
     }
     // Only documented machine-readable codes and parameter names are exposed; never provider text.
     private static final Set<String> ERROR_CODES=Set.of("subscription_sharing_user_not_eligible","subscription_sharing_usage_limit_exceeded","subscription_sharing_usage_unavailable","subscription_sharing_unsupported_capability","subscription_sharing_route_not_supported","subscription_sharing_invalid_user","chatpass_v2_scope_not_authorized","chatpass_v2_invalid_authorization_context","subscription_sharing_user_unavailable","unsupported_parameter","invalid_request_error","invalid_value","model_not_found","rate_limit_exceeded","server_error");
-    private static final Set<String> ERROR_PARAMS=Set.of("model","reasoning","reasoning.effort","max_output_tokens","input","instructions","stream","store","service_tier");
+    private static final Set<String> ERROR_PARAMS=Set.of("model","reasoning","reasoning.effort","max_output_tokens","input","instructions","stream","store","service_tier","tools","tool_choice","include");
     static String errorCode(String phase,JsonNode error){
         String code=error.path("code").asText(""),param=error.path("param").asText("");
         return phase+(ERROR_CODES.contains(code)?"_"+code:"")+(ERROR_PARAMS.contains(param)?"_param_"+param.replace('.','_'):"");
@@ -187,7 +189,7 @@ final class PlanInferenceHttp {
     static String completedText(String raw)throws IOException{return completedReply(raw).text;}
     static Reply completedReply(String raw)throws IOException{return completedReply(raw,false);}
     static Reply completedReply(String raw,boolean search)throws IOException{
-        StringBuilder text=new StringBuilder();boolean done=false;Usage usage=null;List<Citation> citations=List.of();
+        StringBuilder text=new StringBuilder();boolean done=false;Usage usage=null;List<Citation> citations=List.of();SearchEvidence evidence=search?new SearchEvidence():null;
         for(String event:raw.replace("\r\n","\n").replace("\r","\n").split("\n\n")){
             StringBuilder data=new StringBuilder();
             for(String line:event.split("\n")){
@@ -204,6 +206,7 @@ final class PlanInferenceHttp {
             JsonNode n=JSON.readTree(data.toString());
             if(n==null||!n.isObject()||!n.path("type").isTextual())throw new PlanAuthFailure("TUTOR_INVALID_STREAM");
             String type=n.path("type").asText();
+            if(search)evidence.event(type,n);
             if("response.failed".equals(type)||"response.incomplete".equals(type)||"error".equals(type)){
                 if("response.incomplete".equals(type)){
                     String reason=n.path("response").path("incomplete_details").path("reason").asText("");
@@ -221,7 +224,7 @@ final class PlanInferenceHttp {
                 JsonNode status=n.path("response").path("status");
                 if(!status.isMissingNode()&&!"completed".equals(status.asText()))throw new PlanAuthFailure("TUTOR_INVALID_STREAM");
                 usage=validUsage(n.path("response").path("usage"));
-                if(search)citations=searchCitations(n.path("response"),text.toString());
+                if(search)citations=evidence.finish(n.path("response"));
                 done=true;
             }
         }
@@ -235,26 +238,67 @@ final class PlanInferenceHttp {
             return host!=null&&host.contains(".")&&host.matches("[A-Za-z0-9.-]+")&&!host.matches("[0-9.]+")&&!host.matches("(?i).*(\\.local|\\.localhost|\\.internal|\\.test)$")&&uri.getUserInfo()==null&&uri.getPort()==-1;
         }catch(Exception e){return false;}
     }
-    static List<Citation> searchCitations(JsonNode response,String streamed)throws IOException{
-        JsonNode output=response.path("output");if(!output.isArray()||output.size()>100)throw new PlanAuthFailure("TUTOR_SEARCH_NO_EVIDENCE");
-        boolean searched=false;StringBuilder finalText=new StringBuilder();Map<String,Citation> sources=new LinkedHashMap<>();
-        for(JsonNode item:output){
-            if("web_search_call".equals(item.path("type").asText())){
-                if(!"completed".equals(item.path("status").asText()))throw new PlanAuthFailure("TUTOR_SEARCH_FAILED");
-                if("search".equals(item.path("action").path("type").asText()))searched=true;
-            }
-            if(!"message".equals(item.path("type").asText())||!"assistant".equals(item.path("role").asText())||!"completed".equals(item.path("status").asText()))continue;
-            for(JsonNode part:item.path("content")){
-                if(!"output_text".equals(part.path("type").asText())||!part.path("text").isTextual())continue;
-                finalText.append(part.path("text").asText());
-                for(JsonNode annotation:part.path("annotations")){
-                    String url=annotation.path("url").asText(""),title=annotation.path("title").asText("");
-                    if("url_citation".equals(annotation.path("type").asText())&&safeSource(url)&&!title.isBlank()&&title.length()<=300)sources.putIfAbsent(url,new Citation(url,title));
-                }
+    /** Evidence comes only from structured provider events, never model text. */
+    static final class SearchEvidence{
+        private final Set<String> started=new HashSet<>(),completed=new HashSet<>(),messageText=new HashSet<>();
+        private final Map<String,Citation> cited=new LinkedHashMap<>(),consulted=new LinkedHashMap<>();
+        private final Map<String,List<JsonNode>> pending=new LinkedHashMap<>();
+        private int finalItems,doneItems,annotationEvents,sourceRecords;private boolean failed;
+        private String id(JsonNode n,int index){String id=n.path("id").asText("");return !id.isBlank()?id:"index-"+index;}
+        private String eventId(JsonNode n){String id=n.path("item_id").asText("");return !id.isBlank()?id:"index-"+n.path("output_index").asInt(-1);}
+        private void add(Map<String,Citation> map,String url,String title){
+            if(!safeSource(url))return;
+            if(title.isBlank()||title.length()>300){try{title=new java.net.URI(url).getHost();}catch(Exception e){return;}}
+            if(map.size()>=100&&!map.containsKey(url)){failed=true;return;}
+            map.putIfAbsent(url,new Citation(url,title));
+        }
+        private void annotation(JsonNode n){if("url_citation".equals(n.path("type").asText()))add(cited,n.path("url").asText(""),n.path("title").asText(""));}
+        private void sources(JsonNode action){
+            JsonNode sources=action.path("sources");if(!sources.isArray())return;
+            for(JsonNode value:sources){if("url".equals(value.path("type").asText())||value.path("type").isMissingNode()){sourceRecords++;add(consulted,value.path("url").asText(""),value.path("title").asText(""));}}
+        }
+        private void item(JsonNode item,int index,boolean terminal,boolean itemDone){
+            String key=id(item,index),kind=item.path("type").asText(""),status=item.path("status").asText("");
+            if("web_search_call".equals(kind)){
+                started.add(key);
+                if("failed".equals(status)||"incomplete".equals(status)){failed=true;return;}
+                if(terminal&&("completed".equals(status)||(status.isBlank()&&(itemDone||completed.contains(key))))){completed.add(key);sources(item.path("action"));}
+            }else if(terminal&&"message".equals(kind)&&"assistant".equals(item.path("role").asText())&&("completed".equals(status)||status.isBlank())){
+                for(JsonNode part:item.path("content"))if("output_text".equals(part.path("type").asText())&&part.path("text").isTextual()&&!part.path("text").asText().isBlank()){messageText.add(key);for(JsonNode ann:part.path("annotations"))annotation(ann);}
             }
         }
-        if(!searched||sources.isEmpty()||sources.size()>30||!streamed.equals(finalText.toString()))throw new PlanAuthFailure("TUTOR_SEARCH_NO_EVIDENCE");
-        return new ArrayList<>(sources.values());
+        void event(String type,JsonNode n){
+            if(type.equals("response.web_search_call.in_progress")||type.equals("response.web_search_call.searching"))started.add(eventId(n));
+            if(type.equals("response.web_search_call.completed")){String id=eventId(n);started.add(id);completed.add(id);}
+            if(type.equals("response.web_search_call.failed"))failed=true;
+            if(type.equals("response.output_item.added"))item(n.path("item"),n.path("output_index").asInt(-1),false,false);
+            if(type.equals("response.output_item.done")){doneItems++;item(n.path("item"),n.path("output_index").asInt(-1),true,true);}
+            if(type.equals("response.output_text.delta")||type.equals("response.output_text.done")){messageText.add(eventId(n));}
+            if(type.equals("response.output_text.annotation.added")){
+                annotationEvents++;String key=eventId(n);if(pending.size()>100||annotationEvents>200)failed=true;
+                else pending.computeIfAbsent(key,k->new ArrayList<>()).add(n.path("annotation"));
+            }
+            if(type.equals("response.content_part.done")){
+                JsonNode part=n.path("part");if("output_text".equals(part.path("type").asText())&&part.path("text").isTextual()&&!part.path("text").asText().isBlank()){messageText.add(eventId(n));for(JsonNode ann:part.path("annotations"))annotation(ann);}
+            }
+        }
+        List<Citation> finish(JsonNode response)throws IOException{
+            JsonNode output=response.path("output");
+            if(output.isArray()){
+                if(output.size()>100)failed=true;
+                else for(int i=0;i<output.size();i++){finalItems++;item(output.get(i),i,true,false);}
+            }
+            pending.forEach((key,annotations)->{if(messageText.contains(key))annotations.forEach(this::annotation);});
+            // Consulted URLs are server tool output, not model assertions. Prefer citation titles.
+            Map<String,Citation> verified=new LinkedHashMap<>(cited);
+            consulted.forEach(verified::putIfAbsent);
+            String diag="_started"+started.size()+"_completed"+completed.size()+"_annotations"+annotationEvents+"_cited"+cited.size()+"_sources"+sourceRecords+"_done"+doneItems+"_final"+finalItems;
+            if(failed)throw new PlanAuthFailure("TUTOR_SEARCH_FAILED"+diag);
+            if(completed.isEmpty())throw new PlanAuthFailure("TUTOR_SEARCH_NOT_COMPLETED"+diag);
+            if(verified.isEmpty())throw new PlanAuthFailure("TUTOR_SEARCH_NO_EVIDENCE"+diag);
+            if(verified.size()>100)throw new PlanAuthFailure("TUTOR_SEARCH_EVIDENCE_LIMIT"+diag);
+            return new ArrayList<>(verified.values());
+        }
     }
     private String request(String address,String token,String body)throws IOException{return request(address,token,body,false);}
     private String request(String address,String token,String body,boolean search)throws IOException{

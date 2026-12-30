@@ -146,7 +146,7 @@ export function MandarinRadio({profile,verified=false,models=[],manualSol=false,
  }
  const locked=playing||busy||mic.phase!=='idle'
  return <section className="lab-radio radio-source-only">
- <div className="lab-card lab-radio-hero"><small className="lab-kicker">SOURCE ONLY · RADIO V2.1</small><h2>Mandarin Radio</h2>
+ <div className="lab-card lab-radio-hero"><small className="lab-kicker">SOURCE ONLY · RADIO V2.2 · SEARCH EVIDENCE</small><h2>Mandarin Radio</h2>
  <p><strong>{cards.length} saved real {cards.length===1?'story':'stories'}</strong> · {prefs.level}</p>
  <button className="lab-primary" disabled={locked||blocked} onClick={()=>void generate('mix')}>{busy?'Searching actual sources…':'＋ Generate my radio'}</button>
  <small>{prefs.topics.length?'Mix of your saved interests':'General news mix · Irish, world and Premier League'}</small>
