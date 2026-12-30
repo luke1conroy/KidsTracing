@@ -21,6 +21,7 @@ export function PlanSignIn({lesson,profile='default',onOffline,onLessonActive,on
  const [models,setModels]=useState<string[]|null>(null)
  const [solAvailable,setSolAvailable]=useState(false)
  const [radioSolOptIn,setRadioSolOptIn]=useState(false)
+ const [radioOnlineRequested,setRadioOnlineRequested]=useState(false)
  const [catalogue,setCatalogue]=useState<ModelLabel[]>([])
  useEffect(()=>{
   if(Capacitor.getPlatform()!=='android'||!Capacitor.isPluginAvailable('MandarinPlanAuth'))return
@@ -34,11 +35,11 @@ export function PlanSignIn({lesson,profile='default',onOffline,onLessonActive,on
  const setActive=useCallback((active:boolean)=>{setLessonActive(active);onLessonActive?.(active)},[onLessonActive])
  // Model catalogue discovery sends no lesson or inference request. Only after verified sign-in.
  useEffect(()=>{
-  if(status!=='verified')return
+  if(status!=='verified'||(radio&&!radioOnlineRequested))return
   let active=true;setBusy(true)
   void auth.discoverModels({consent:true}).then(result=>{if(active){setModels(result.models);setCatalogue(result.catalogue??[]);setSolAvailable(result.solAvailable===true)}}).catch(()=>{if(active)setMessage('Could not check tutor availability. Use connection settings to retry.')}).finally(()=>{if(active)setBusy(false)})
   return()=>{active=false;setBusy(false)}
- },[status])
+ },[status,radio,radioOnlineRequested])
  if(!available&&!radio)return <div className="lab-skill"><p>In-app AI tutor requires the Android app. Offline speaking is available now.</p><button onClick={onOffline}>Start offline practice</button></div>
  async function discover(){
   setBusy(true);setMessage('');setModels(null);setCatalogue([]);setSolAvailable(false);setRadioSolOptIn(false)
@@ -83,9 +84,7 @@ export function PlanSignIn({lesson,profile='default',onOffline,onLessonActive,on
   finally{setBusy(false)}
  }
  const failureMessage=detail==='TOKEN_CODE_EXPIRED'?'The sign-in code expired. Retry and return promptly.':detail==='TOKEN_DNS'?'The app could not resolve the OpenAI authentication host.':detail==='TOKEN_TLS'?'The secure connection failed. Check your device date/time and network.':detail.startsWith('TOKEN_')&&(/_TIMEOUT|_SOCKET|_UNREACHABLE|_IO|_EOF|_PROTOCOL/.test(detail))?'The app could not complete its secure network request. Try Wi-Fi or mobile data.':detail==='TOKEN_SCOPE'?'Your ChatGPT plan permission was not granted.':detail.startsWith('TOKEN_HTTP_')?'ChatGPT rejected the token exchange.':detail.startsWith('KEYS_')?'Could not retrieve OpenAI identity verification keys.':detail.startsWith('IDENTITY_')?'ChatGPT identity verification failed.':detail==='SESSION_EXPIRED'?'Your session expired.':detail==='CALLBACK_FAILED_OR_EXPIRED'?'Browser sign-in was not completed in time.':'Sign-in could not finish.'
- return <div className="lab-skill">
-  {radio&&<MandarinRadio profile={profile} revision={revision} verified={status==='verified'} models={status==='verified'?models??[]:[]} manualSol={radioSolOptIn} send={async request=>{if(status!=='verified'||!models?.length||(models[0]==='gpt-6.2-sol'&&!radioSolOptIn))throw Error('Connect Instant or explicitly select eligible Sol Low first.');return auth.respond({consent:true,creditsProtected:true,request})}}/>}
-  {available&&<>
+ const connection=available?<>
   {!lessonActive&&!models?.length&&<><h3>{status==='verified'?'ChatGPT connected':'Connect your ChatGPT account'}</h3>
   <p role="status">{status==='verified'?(models?.length?'Ready to set up your lesson.':'Account verified. Check available tutor models.'):status==='pending'?(detail==='EXCHANGING_TOKEN'?'Verifying your ChatGPT session…':detail==='CALLBACK_RECEIVED'?'Browser sign-in received. Tap Finish sign-in now.':'Complete the sign-in in your browser and return here.'):status==='failed'?failureMessage:'Not connected.'}</p></>}
   {status==='pending'&&detail==='CALLBACK_RECEIVED'&&<button disabled={busy} onClick={()=>void finish()}>Finish sign-in</button>}
@@ -102,6 +101,11 @@ export function PlanSignIn({lesson,profile='default',onOffline,onLessonActive,on
     <button disabled={busy} onClick={()=>void cancel()}>Clear local session</button><small>Local clear does not revoke the remote registration.</small>
    </details>
   </>}
+ {radio&&message&&<p role="status">{message}</p>}
+ </>:null
+ return <div className="lab-skill">
+  {radio&&<MandarinRadio profile={profile} revision={revision} verified={status==='verified'} models={status==='verified'?models??[]:[]} connectionSetup={connection} onOnlineOpen={()=>setRadioOnlineRequested(true)} manualSol={radioSolOptIn} send={async request=>{if(status!=='verified'||!models?.length||(models[0]==='gpt-6.2-sol'&&!radioSolOptIn))throw Error('Connect Instant or explicitly select eligible Sol Low first.');return auth.respond({consent:true,creditsProtected:true,request})}}/>}
+  {available&&!radio&&<>{connection}
   {!radio&&(kokoroAvailable()||(status==='verified'&&!!models?.length))&&<InstantChat profile={profile} verified={status==='verified'} models={status==='verified'?models??[]:[]} lesson={lesson} onLessonActive={setActive} onLessonComplete={onLessonComplete} send={async request=>{if(status!=='verified'||!models?.length)throw Error('Connect and choose an eligible tutor model first.');return auth.respond({consent:true,creditsProtected:true,request})}}/>}
   {status!=='verified'&&!radio&&<button onClick={onOffline}>Practise offline instead</button>}
   {message&&<p role="status">{message}</p>}

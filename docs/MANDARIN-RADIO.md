@@ -41,3 +41,7 @@ flowchart TD
 ```
 
 Tests cover preference isolation/backup, source validation, gated one-call request and no retries, current-news/hypothetical distinction, selected-data minimization, bounded response schema, offline/review local content, cancellation/supersession during playback, and structural entry point wiring. No live account or paid provider requests occur in tests. Physical speaker/recognizer/phone interaction still requires acceptance.
+
+## Simple player and local voice diagnosis
+
+Tap **Play offline story** at the top. Account connection, topic preferences and generated stories remain optional and collapsed. The first Mandarin phrase is synthesized locally before the English engine is checked; unavailable English is skipped without stopping Mandarin. A failed Kokoro initialization may use an installed verified local Mandarin voice, but ambiguous speech failure is not retried. The status shows preparation, language/engine, completed segment count and errors. The local Mandarin-only test uses 你好; no network or AI requests. Account-model discovery only begins when the optional online setup is opened. Phone audio routing/volume, Bluetooth and time-to-first-speech need physical phone testing.

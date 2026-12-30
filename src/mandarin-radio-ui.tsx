@@ -1,21 +1,23 @@
-import {useEffect,useRef,useState} from 'react'
+import {useEffect,useRef,useState,type ReactNode} from 'react'
 import {Capacitor} from '@capacitor/core'
 import {radioTopics,type RadioTopic,type RadioCard,type RadioWord,type RadioPrefs,type NewsSource,type RadioSegment,radioModelEligible,radioPrefsKey,readRadioPrefs,saveRadioPrefs,pickRadioTopic,offlineRadio,validateNewsSource,makeRadioPlaylist,markMission,RadioPlayback} from './mandarin-radio'
 import {kokoroAvailable,checkKokoro,speakKokoro} from './mandarin-kokoro'
 import {checkTutorVoice,checkEnglishHelp,speakTutorText,speakEnglishHelp,stopTutorVoice} from './mandarin-tutor-audio'
 import {speakLine} from './mandarin-voice'
+import {createRadioSpeaker} from './mandarin-radio-audio.ts'
 import {tutorFailure} from './mandarin-instant-session'
 import {useLocalMandarinSpeech} from './mandarin-local-speech'
 import {type TokenUsage} from './mandarin-lesson-checkpoint'
 
-export function MandarinRadio({profile,revision=[],verified=false,models=[],manualSol=false,send}:{profile:string;revision?:RadioWord[];verified?:boolean;models?:string[];manualSol?:boolean;send?:(request:string)=>Promise<{text:string;usage?:TokenUsage}>}){
+export function MandarinRadio({profile,revision=[],verified=false,models=[],manualSol=false,send,connectionSetup,onOnlineOpen}:{profile:string;revision?:RadioWord[];verified?:boolean;models?:string[];manualSol?:boolean;connectionSetup?:ReactNode;onOnlineOpen?:()=>void;send?:(request:string)=>Promise<{text:string;usage?:TokenUsage}>}){
  const [prefs,setPrefs]=useState<RadioPrefs>(()=>{try{return readRadioPrefs(localStorage.getItem(radioPrefsKey(profile)))}catch{return readRadioPrefs(null)}})
  const [topic,setTopic]=useState<RadioTopic>(()=>prefs.topics[0]??'life')
  const [cards,setCards]=useState<RadioCard[]>(()=>offlineRadio(topic,revision))
  const [index,setIndex]=useState(0),idx=useRef(0)
  const [slow,setSlow]=useState(false),[english,setEnglish]=useState(true)
  const [playing,setPlaying]=useState(false),playingRef=useRef(false)
- const [status,setStatus]=useState('Ready. Set up and choose stories while stationary.')
+ const [status,setStatus]=useState('Ready to listen. No account or setup required.')
+ const [audioError,setAudioError]=useState(false),[spoken,setSpoken]=useState(0)
  const [consent,setConsent]=useState(false),[protectedCredits,setProtectedCredits]=useState(false)
  const [busy,setBusy]=useState(false),busyRef=useRef(false)
  const [showAnswer,setShowAnswer]=useState(false)
@@ -51,40 +53,40 @@ export function MandarinRadio({profile,revision=[],verified=false,models=[],manu
  function toggle(t:RadioTopic){
   updatePrefs({...prefs,topics:prefs.topics.includes(t)?prefs.topics.filter(x=>x!==t):[...prefs.topics,t]})
  }
- async function start(at=idx.current,settings={slow,english,continuous:true}){
-  if(!active.current||busyRef.current||!cards[at]||document.hidden)return
+ async function start(at=idx.current,settings={slow,english,continuous:true},playlist=cards){
+  if(!active.current||busyRef.current||!playlist[at]||document.hidden)return
   const ticket=++serial.current
-  player.stop();playingRef.current=true;setPlaying(true);setStatus('Preparing local voice…')
-  let zhReady=false,enEngine:'device'|'kokoro'|null=null
+  player.stop();playingRef.current=true;setPlaying(true);setAudioError(false);setSpoken(0);setStatus('Starting local voice. The first story may take a few seconds…')
+  let completed=0,skippedEnglish=false
+  const update=(message:string)=>{if(active.current&&ticket===serial.current)setStatus(message)}
   try{
-   let prepared=false
-   const speak=async(s:RadioSegment,signal:AbortSignal)=>{
-    if(signal.aborted)return
-    // Run preflight inside the serial playback queue so a preceding aborted
-    // native speak/check has finished before the next Kokoro check.
-    if(!prepared){
-     if(Capacitor.getPlatform()==='android'){
-      zhReady=kokoroAvailable()?(await checkKokoro()).available:await checkTutorVoice()
-      if(settings.english)enEngine=await checkEnglishHelp()
-      if(!zhReady||settings.english&&!enEngine)throw Error('An offline voice is unavailable. Try Mandarin only or check your installed voices while stationary.')
-     }
-     if(signal.aborted||!active.current||ticket!==serial.current||document.hidden)return
-     prepared=true;setStatus('Playing locally. No ChatGPT calls are made during playback.')
-    }
-    if(signal.aborted)return
-    if(Capacitor.getPlatform()!=='android'){
-     if(!await speakLine(s.text,s.language,signal,s.slow)&&!signal.aborted)throw Error('An offline browser voice is unavailable.')
-    }else if(s.language==='en'){
-     if(!enEngine)throw Error('Offline English voice unavailable.')
-     await speakEnglishHelp(s.text,signal,enEngine)
-    }else if(kokoroAvailable()){
-     await speakKokoro(s.text,3,signal,s.slow)
-    }else await speakTutorText(s.text,signal,s.slow)
-   }
-   await player.play(cards,at,settings,speak,i=>{if(active.current&&ticket===serial.current)progress(i)})
-   if(active.current&&ticket===serial.current)setStatus('Playlist finished. Choose another story or replay any earlier story when stationary.')
-  }catch(e){if(active.current&&ticket===serial.current)setStatus(e instanceof Error?e.message:'Local audio could not complete.')}
+   const speak=createRadioSpeaker({
+    android:Capacitor.getPlatform()==='android',
+    hasKokoro:kokoroAvailable,
+    checkKokoro:async()=> (await checkKokoro()).available,
+    checkDeviceChinese:checkTutorVoice,
+    checkEnglish:checkEnglishHelp,
+    kokoro:(text,signal,slower)=>speakKokoro(text,3,signal,slower),
+    deviceChinese:speakTutorText,
+    english:speakEnglishHelp,
+    browser:speakLine,
+    report:update,
+    englishSkipped:()=>{skippedEnglish=true},
+    segmentDone:()=>{completed++;if(active.current&&ticket===serial.current)setSpoken(completed)}
+   })
+   await player.play(playlist,at,settings,speak,i=>{if(active.current&&ticket===serial.current)progress(i)})
+   if(active.current&&ticket===serial.current)setStatus(completed?('Finished '+completed+' audio segments.'+(skippedEnglish?' English audio was unavailable; Mandarin continued.':'')+' If you heard nothing, check media volume or Bluetooth.'):'No audio played. Try the voice test.')
+  }catch(e){if(active.current&&ticket===serial.current){setAudioError(true);setStatus((e instanceof Error?e.message:'Local audio could not complete.')+' Check media volume / Bluetooth; use Test Mandarin voice below.')}}
   finally{if(active.current&&ticket===serial.current){playingRef.current=false;setPlaying(false)}}
+ }
+ function playOffline(){
+  const local=offlineRadio(topic,revision)
+  setCards(local);progress(0);void start(0,{slow,english,continuous:true},local)
+ }
+ function testVoice(){
+  const sample:RadioCard[]=[{id:'offline-voice-test',title:'Mandarin voice test',kind:'offline',hanzi:'你好！',pinyin:'Nǐ hǎo!',english:'Hello!',words:[],question:'',answer:''}]
+  setCards(sample);progress(0);setTopic('life')
+  void start(0,{slow:false,english:false,continuous:false},sample)
  }
  function step(delta:number){
   const next=idx.current+delta
@@ -137,10 +139,14 @@ export function MandarinRadio({profile,revision=[],verified=false,models=[],manu
  }
  const locked=playing||busy||mic.phase!=='idle'
  return <section className="lab-radio">
- <div className="lab-card lab-radio-hero"><small className="lab-kicker">LISTEN AT YOUR PACE</small><h2>Mandarin Radio</h2><p>Short Chinese stories, English meaning and useful words. Play, skip or repeat. Set up while stationary. No quizzes or screen interaction required while listening. Do not interact with the phone while driving.</p>
+ <div className="lab-card lab-radio-hero"><small className="lab-kicker">LISTEN AT YOUR PACE</small><h2>Mandarin Radio</h2><p>Listen now. No account needed for offline stories. Set up while stationary; do not interact with the phone while driving.</p>
+ <button className="lab-primary" disabled={busy||mic.phase!=='idle'} onClick={()=>playing?stop():playOffline()}>{playing?'⏸ Pause radio':'▶ Play offline story'}</button>
+ <p><small>Audio segments completed: {spoken}</small></p>
  <div className="lab-radio-now" role="status">{status}</div>
+ {audioError&&<p role="alert">Voice could not play. Try the local Mandarin test below.</p>}
+ <details open={audioError||undefined}><summary>Can’t hear anything?</summary><p>Turn up media volume, check Bluetooth/headphone output, keep the app in the foreground. This test needs no account and speaks Mandarin only.</p><button disabled={locked} onClick={testVoice}>Test Mandarin voice</button></details>
  </div>
- <section className="lab-card"><h3>Now playing · {index+1} of {cards.length}</h3>
+ <section className="lab-card"><h3>{playing?'Listening':'Current story'} · {index+1} of {cards.length}</h3>
  {present&&<><span className="lab-radio-tag">{present.kind==='source'?'Learner-supplied source · unverified':present.kind==='hobby'?'AI-generated hypothetical practice':'Offline practice · not current news'}</span><h2>{present.title}</h2>
  {present.source&&<p><strong>Date:</strong> {present.source.date}. <strong>Reference supplied by learner:</strong> {present.source.url}<br/>Not verified or fetched by this app. AI wording may be inaccurate.</p>}
  <p className="lab-pinyin" lang="zh-Latn-pinyin">{present.pinyin}</p><p className="lab-hanzi" lang="zh-Hans">{present.hanzi}</p><p>{present.english}</p>
@@ -153,24 +159,24 @@ export function MandarinRadio({profile,revision=[],verified=false,models=[],manu
  </details></>}
  <p><small>Audio uses local Kokoro or an installed offline voice. Screen-lock/background playback depends on your phone; this preview pauses when hidden.</small></p>
  </section>
- <section className="lab-card"><h3>Choose a topic</h3><label>Story topic <select value={topic} disabled={locked} onChange={e=>choose(e.target.value as RadioTopic)}>{radioTopics.map(([id,label])=><option key={id} value={id}>{label}</option>)}</select></label>
+ <section className="lab-card"><details><summary>Choose topics and interests</summary><label>Story topic <select value={topic} disabled={locked} onChange={e=>choose(e.target.value as RadioTopic)}>{radioTopics.map(([id,label])=><option key={id} value={id}>{label}</option>)}</select></label>
  <div className="lab-actions"><button disabled={locked} onClick={()=>localPlaylist(topic)}>Load offline sample</button><button disabled={locked} onClick={()=>choose(pickRadioTopic(prefs))}>Surprise me from interests</button></div>
  <details><summary>My local interests and settings</summary><p>Only selections made by this learner are saved. No profile name, other learners or personal history are sent to ChatGPT.</p><div className="lab-radio-topics">{radioTopics.map(([id,label])=><label key={id}><input type="checkbox" disabled={locked} checked={prefs.topics.includes(id)} onChange={()=>toggle(id)}/> {label}</label>)}</div>
  <label>Language level <select value={prefs.level} disabled={locked} onChange={e=>updatePrefs({...prefs,level:e.target.value as RadioPrefs['level']})}>{['Beginner','Elementary','Intermediate','Advanced'].map(x=><option key={x}>{x}</option>)}</select></label>
  <label>Custom topic (optional, no private details) <input maxLength={160} value={prefs.custom} disabled={locked} onChange={e=>updatePrefs({...prefs,custom:e.target.value})}/></label>
  <label>Owned miniature model names (optional) <textarea maxLength={300} value={prefs.roster} disabled={locked} onChange={e=>updatePrefs({...prefs,roster:e.target.value})}/></label><p><small>Only the selected custom topic or model list (for army ideas) is sent when you explicitly prepare a playlist. These are hypothetical tabletop ideas, not current rules or a legal points list.</small></p>
- </details>
+ </details></details>
  </section>
- <section className="lab-card"><h3>Prepare a new playlist</h3><p>One bounded, consented text request, no separate paid API or automatic retry. Playback is local.</p>
+ <section className="lab-card"><details onToggle={e=>{if(e.currentTarget.open)onOnlineOpen?.()}}><summary>Create new stories with ChatGPT (optional)</summary><p>1. Connect your account and select an eligible model. 2. Choose a topic above. 3. Confirm your app limit and prepare one playlist. No extra inference while listening.</p>{connectionSetup}
  <label><input type="checkbox" checked={news} disabled={locked} onChange={e=>{setNews(e.target.checked);setConsent(false)}}/> Real news or a real match recap from my own dated source</label>
  {news&&<div><p>There is no automatic headline feed in this preview. Paste your own short factual summary from a dated source. No article scraping, automatic browsing or invented news.</p><label>Date <input type="date" disabled={locked} value={sourceDate} onChange={e=>{setSourceDate(e.target.value);setConsent(false)}}/></label><label>Plain HTTPS source link <input type="url" maxLength={300} disabled={locked} value={sourceUrl} onChange={e=>{setSourceUrl(e.target.value);setConsent(false)}}/></label><label>Up to 280 characters of your own summary <textarea maxLength={280} value={sourceFacts} disabled={locked} onChange={e=>{setSourceFacts(e.target.value);setConsent(false)}}/></label></div>}
- {!radioModelEligible({verified,models,manualSol})?<p>Offline Radio is ready now; no sign-in needed. To prepare new stories, check model availability below and use Instant or explicitly choose eligible Sol Low if offered.</p>:<>
+ {!radioModelEligible({verified,models,manualSol})?<p>Offline Radio is ready now; no sign-in needed. To prepare new stories, check model availability above and use Instant or explicitly choose eligible Sol Low if offered.</p>:<>
  {models[0]==='gpt-6.2-sol'&&<p>Using GPT-6.2 Sol · Low by your choice. This uses shared plan allowance, not unlimited Instant.</p>}
  <label><input type="checkbox" checked={protectedCredits} disabled={locked} onChange={e=>setProtectedCredits(e.target.checked)}/> I checked ChatGPT Settings → Usage: this app's limit is below 100% and app credit use is off.</label>
  <label><input type="checkbox" checked={consent} disabled={locked} onChange={e=>setConsent(e.target.checked)}/> Send selected topic, level, optional model names or my short news facts to my ChatGPT account for this one playlist. Source link stays local.</label>
  <button className="lab-primary" disabled={locked||!consent||!protectedCredits||blocked||!send} onClick={()=>void generate()}>{busy?'Preparing…':'Prepare one playlist'}</button>
  </>}
- <p><small>Requests initiated this session: {requests}. {usage?'Last response tokens: '+usage.totalTokens+'.':'No verified token count for the last request.'} This is not a monetary cost estimate.</small></p>
+ <p><small>Requests initiated this session: {requests}. {usage?'Last response tokens: '+usage.totalTokens+'.':'No verified token count for the last request.'} This is not a monetary cost estimate.</small></p></details>
  </section>
  </section>
 }

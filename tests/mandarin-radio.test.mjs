@@ -106,3 +106,38 @@ test('Radio distinguishes eligible Sol Low from unavailable model, offline alway
  assert.match(sign,/setRadioSolOptIn\(false\)/);assert.match(sign,/Offline Radio is ready above/)
  assert.match(ui,/Offline Radio is ready now; no sign-in needed/);assert.match(ui,/app credit use is off/)
 })
+
+test('native Radio adapter speaks Mandarin before checking English and skips unavailable English without stopping',async()=>{
+ const {createRadioSpeaker}=await import('../src/mandarin-radio-audio.ts')
+ const calls=[],signal=new AbortController().signal
+ const speak=createRadioSpeaker({android:true,hasKokoro:()=>true,checkKokoro:async()=>{calls.push('check-zh');return true},checkDeviceChinese:async()=>{throw Error('unexpected')},checkEnglish:async()=>{calls.push('check-en');throw Error('missing English')},kokoro:async text=>{calls.push(text)},deviceChinese:async()=>{throw Error('unexpected')},english:async()=>{throw Error('unexpected')},browser:async()=>false,report:()=>{},englishSkipped:()=>calls.push('skip'),segmentDone:()=>calls.push('done')})
+ await speak({language:'zh',text:'你好',slow:false},signal)
+ await speak({language:'en',text:'hello',slow:false},signal)
+ await speak({language:'zh',text:'谢谢',slow:false},signal)
+ assert.deepEqual(calls,['check-zh','你好','done','check-en','skip','谢谢','done'])
+})
+test('native Radio adapter checks local fallback once, no replay after failed speech, aborted calls are ignored',async()=>{
+ const {createRadioSpeaker}=await import('../src/mandarin-radio-audio.ts')
+ const calls=[],abort=new AbortController(),ports={android:true,hasKokoro:()=>true,checkKokoro:async()=>{throw Error('model failed')},checkDeviceChinese:async()=>true,checkEnglish:async()=>null,kokoro:async()=>{throw Error('unexpected')},deviceChinese:async(text,signal,slow)=>{calls.push([text,slow]);throw Error('play failed')},english:async()=>{},browser:async()=>false,report:()=>{},englishSkipped:()=>{},segmentDone:()=>{throw Error('unexpected')}}
+ const speak=createRadioSpeaker(ports)
+ await assert.rejects(speak({language:'zh',text:'你好',slow:true},abort.signal),/play failed/)
+ abort.abort();await speak({language:'zh',text:'谢谢',slow:false},abort.signal)
+ assert.deepEqual(calls,[['你好',true]])
+})
+test('one-tap offline setup and local diagnostic visible before optional online controls',()=>{
+ const ui=readFileSync(new URL('../src/mandarin-radio-ui.tsx',import.meta.url),'utf8')
+ const sign=readFileSync(new URL('../src/mandarin-plan-sign-in.tsx',import.meta.url),'utf8')
+ assert.ok(ui.indexOf('Play offline story')<ui.indexOf('Create new stories with ChatGPT (optional)'))
+ assert.match(ui,/Test Mandarin voice/);assert.match(ui,/Audio segments completed/);assert.match(ui,/createRadioSpeaker/)
+ assert.match(sign,/connectionSetup=\{connection\}/);assert.match(sign,/radioOnlineRequested/)
+})
+
+test('native Radio adapter is wired to local Capacitor media plugins, no hosted provider',()=>{
+ const ui=readFileSync(new URL('../src/mandarin-radio-ui.tsx',import.meta.url),'utf8')
+ const native=readFileSync(new URL('../scripts/android-local-tts/LocalKokoroVoicePlugin.java',import.meta.url),'utf8')
+ const bridge=readFileSync(new URL('../src/mandarin-kokoro.ts',import.meta.url),'utf8')
+ assert.match(ui,/kokoro:\(text,signal,slower\)=>speakKokoro\(text,3,signal,slower\)/)
+ assert.match(ui,/deviceChinese:speakTutorText/);assert.match(ui,/english:speakEnglishHelp/)
+ assert.match(bridge,/LocalKokoroVoice/);assert.match(native,/CapacitorPlugin\(name = "LocalKokoroVoice"\)/)
+ assert.match(native,/USAGE_MEDIA/);assert.match(native,/setOnCompletionListener/)
+})
