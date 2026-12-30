@@ -69,13 +69,15 @@ public final class MandarinPlanAuthPlugin extends Plugin {
             JSObject value=new JSObject();value.put("models",new com.getcapacitor.JSArray(java.util.Collections.singletonList(PlanInferenceHttp.SOL)));call.resolve(value);
         }catch(Exception e){call.reject("Sol selection unavailable. Refresh verified model list.");}
     }
-    @PluginMethod public void respond(PluginCall call){
+    @PluginMethod public void respond(PluginCall call){respondInternal(call,false);}
+    @PluginMethod public void searchRadio(PluginCall call){respondInternal(call,true);}
+    private void respondInternal(PluginCall call,boolean search){
         if(!Boolean.TRUE.equals(call.getBoolean("consent"))||!Boolean.TRUE.equals(call.getBoolean("creditsProtected"))){call.reject("Explicit reply consent and credit settings acknowledgement required");return;}
         try{
             if(controller==null)throw new IllegalStateException();
             String raw=call.getString("request");
-            controller.respond(raw,true,true,new PlanSignInController.ReplyObserver(){
-                public void complete(PlanInferenceHttp.Reply reply){JSObject value=new JSObject();value.put("text",reply.text);if(reply.usage!=null){JSObject u=new JSObject();u.put("inputTokens",reply.usage.inputTokens);u.put("outputTokens",reply.usage.outputTokens);u.put("totalTokens",reply.usage.totalTokens);value.put("usage",u);}call.resolve(value);}
+            controller.respond(raw,true,true,search,new PlanSignInController.ReplyObserver(){
+                public void complete(PlanInferenceHttp.Reply reply){JSObject value=new JSObject();value.put("text",reply.text);if(search){com.getcapacitor.JSArray sources=new com.getcapacitor.JSArray();for(PlanInferenceHttp.Citation citation:reply.citations){JSObject item=new JSObject();item.put("url",citation.url);item.put("title",citation.title);sources.put(item);}value.put("citations",sources);}if(reply.usage!=null){JSObject u=new JSObject();u.put("inputTokens",reply.usage.inputTokens);u.put("outputTokens",reply.usage.outputTokens);u.put("totalTokens",reply.usage.totalTokens);value.put("usage",u);}call.resolve(value);}
                 public void failed(String code){call.reject("Tutor reply unavailable; no paid fallback or automatic retry.",code);}
             });
         }catch(Exception e){call.reject("Verified connection and eligible tutor model required","TUTOR_CONSENT_OR_SESSION");}

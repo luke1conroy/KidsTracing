@@ -2,12 +2,12 @@ import {useEffect,useState,useCallback} from 'react'
 import {Capacitor,registerPlugin} from '@capacitor/core'
 import {type TokenUsage} from './mandarin-lesson-checkpoint'
 import {MandarinRadio} from './mandarin-radio-ui'
-import {type RadioWord} from './mandarin-radio'
+import {type RadioWord,type RadioCitation} from './mandarin-radio'
 import {InstantChat} from './mandarin-instant-chat'
 import {kokoroAvailable} from './mandarin-kokoro'
 type ModelLabel={slug:string;name:string}
 type State={status:'disconnected'|'pending'|'verified'|'failed';detail?:string;hasRegistration?:boolean}
-const auth=registerPlugin<{status():Promise<State>;begin(options:{consent:boolean}):Promise<State>;finishSignIn(options:{consent:boolean}):Promise<State>;probeNetwork():Promise<{code:string}>;cancel():Promise<State>;clearRegistration():Promise<State>;discoverModels(options:{consent:boolean}):Promise<{models:string[];catalogue:ModelLabel[];solAvailable:boolean}>;selectSol(options:{consent:boolean}):Promise<{models:string[]}>;respond(options:{consent:boolean;creditsProtected:boolean;request:string}):Promise<{text:string;usage?:TokenUsage}>}>('MandarinPlanAuth')
+const auth=registerPlugin<{status():Promise<State>;begin(options:{consent:boolean}):Promise<State>;finishSignIn(options:{consent:boolean}):Promise<State>;probeNetwork():Promise<{code:string}>;cancel():Promise<State>;clearRegistration():Promise<State>;discoverModels(options:{consent:boolean}):Promise<{models:string[];catalogue:ModelLabel[];solAvailable:boolean}>;selectSol(options:{consent:boolean}):Promise<{models:string[]}>;respond(options:{consent:boolean;creditsProtected:boolean;request:string}):Promise<{text:string;usage?:TokenUsage}>;searchRadio(options:{consent:boolean;creditsProtected:boolean;request:string}):Promise<{text:string;usage?:TokenUsage;citations?:RadioCitation[]}>}>('MandarinPlanAuth')
 export function PlanSignIn({lesson,profile='default',onOffline,onLessonActive,onLessonComplete,radio=false,revision=[]}:{lesson:string;profile?:string;onOffline:()=>void;onLessonActive?:(active:boolean)=>void;onLessonComplete?:(result:{replies:number;corrections:string[]})=>void;radio?:boolean;revision?:RadioWord[]}){
  const [status,setStatus]=useState<State['status']>('disconnected')
  const [detail,setDetail]=useState('')
@@ -104,7 +104,7 @@ export function PlanSignIn({lesson,profile='default',onOffline,onLessonActive,on
  {radio&&message&&<p role="status">{message}</p>}
  </>:null
  return <div className="lab-skill">
-  {radio&&<MandarinRadio profile={profile} revision={revision} verified={status==='verified'} models={status==='verified'?models??[]:[]} connectionSetup={connection} onOnlineOpen={()=>setRadioOnlineRequested(true)} manualSol={radioSolOptIn} send={async request=>{if(status!=='verified'||!models?.length||(models[0]==='gpt-6.2-sol'&&!radioSolOptIn))throw Error('Connect Instant or explicitly select eligible Sol Low first.');return auth.respond({consent:true,creditsProtected:true,request})}}/>}
+  {radio&&<MandarinRadio profile={profile} revision={revision} verified={status==='verified'} models={status==='verified'?models??[]:[]} connectionSetup={connection} onOnlineOpen={()=>setRadioOnlineRequested(true)} manualSol={radioSolOptIn} send={async request=>{if(status!=='verified'||!models?.length||(models[0]==='gpt-6.2-sol'&&!radioSolOptIn))throw Error('Connect Instant or explicitly select eligible Sol Low first.');return auth.searchRadio({consent:true,creditsProtected:true,request})}}/>}
   {available&&!radio&&<>{connection}
   {!radio&&(kokoroAvailable()||(status==='verified'&&!!models?.length))&&<InstantChat profile={profile} verified={status==='verified'} models={status==='verified'?models??[]:[]} lesson={lesson} onLessonActive={setActive} onLessonComplete={onLessonComplete} send={async request=>{if(status!=='verified'||!models?.length)throw Error('Connect and choose an eligible tutor model first.');return auth.respond({consent:true,creditsProtected:true,request})}}/>}
   {status!=='verified'&&!radio&&<button onClick={onOffline}>Practise offline instead</button>}

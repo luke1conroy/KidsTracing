@@ -1,4 +1,4 @@
-import {validateRadioPrefs} from './mandarin-radio.ts'
+import {validateRadioPrefs,validRadioQueue} from './mandarin-radio.ts'
 /** Versioned, local-only progress snapshot. No account credentials or transient chat state. */
 export const MAX_BACKUP_BYTES=5*1024*1024
 const PROFILE='(?:default|p-[a-z0-9-]{1,100})'
@@ -13,7 +13,7 @@ function kind(key:string):Kind|null{
  if(key===tracing)return 'tracing'
  if(match(key,'(?:reviews|skills):v1(?::'+PROFILE+')?'))return 'object'
  if(match(key,'(?:game|rewards|daily|tone-errors|grammar-errors|missed-replies|speaking-rating|voice-practice|voice-checkpoints):v1:'+PROFILE))return 'object'
- if(match(key,'radio:v1:'+PROFILE))return 'object'
+ if(match(key,'radio:v1:'+PROFILE)||match(key,'radio-queue:v1:'+PROFILE))return 'object'
  if(match(key,'quiz-misses:v1:'+PROFILE+'(?::schedule)?'))return 'object'
  if(match(key,'quiz-misses:v1:'+PROFILE+':results')||match(key,'live-corrections:v1:'+PROFILE))return 'array'
  if(match(key,'conversation-history:v1:'+PROFILE+'(?::level:(?:Beginner|Elementary|Intermediate))?'))return 'object'
@@ -73,6 +73,7 @@ function validateEntry(key:string,raw:unknown):asserts raw is string{
  if(/:rewards:v1:/.test(key))requireValue(record(x)&&['sound','vibration','celebrations'].every(k=>typeof x[k]==='boolean'))
  if(/:daily:v1:/.test(key))requireValue(record(x)&&typeof x.date==='string'&&Array.isArray(x.plan)&&record(x.counts))
  if(/:radio:v1:/.test(key))requireValue(validateRadioPrefs(x))
+ if(/:radio-queue:v1:/.test(key))requireValue(validRadioQueue(x))
  if(/:voice-practice:v1:/.test(key))requireValue(record(x)&&x.version===1&&record(x.days)&&Object.values(x.days).every(Array.isArray))
  if(/:voice-checkpoints:v1:/.test(key))requireValue(record(x)&&x.version===1&&Array.isArray(x.windows)&&x.windows.every(w=>record(w)&&typeof w.id==='string'&&typeof w.day==='string'&&typeof w.closed==='boolean'&&Array.isArray(w.replyIds)&&Array.isArray(w.requests)&&record(w.missed)&&fields(w,['durationMs','replies','scoredAttempts','correctWords','targetWords','perfectRepeats','improvedWords','xp'])))
  if(/:speaking-rating:v1:/.test(key))requireValue(record(x)&&Object.values(x).every(v=>v==='practice'||v==='comfortable'))

@@ -19,13 +19,16 @@ final class PlanInferenceHttp {
       .enable(DeserializationFeature.FAIL_ON_TRAILING_TOKENS);
     private final PlanTokenHttp.Connector connector;
     private Usage lastUsage;
+    private List<Citation> lastCitations=List.of();
+    static final class Citation { final String url,title; Citation(String url,String title){this.url=url;this.title=title;} }
     static final class Usage {
         final long inputTokens,outputTokens,totalTokens;
         Usage(long input,long output,long total){inputTokens=input;outputTokens=output;totalTokens=total;}
     }
     static final class Reply {
-        final String text; final Usage usage;
-        Reply(String text,Usage usage){this.text=text;this.usage=usage;}
+        final String text; final Usage usage; final List<Citation> citations;
+        Reply(String text,Usage usage){this(text,usage,List.of());}
+        Reply(String text,Usage usage,List<Citation> citations){this.text=text;this.usage=usage;this.citations=List.copyOf(citations);}
     }
     static Usage validUsage(JsonNode u){
         if(!u.isObject())return null;
@@ -70,6 +73,20 @@ final class PlanInferenceHttp {
     Reply respondWithUsage(PlanTokenValidation.Session session,boolean consent,String raw,Set<String> available)throws IOException{
         lastUsage=null;
         return new Reply(respond(session,consent,raw,available),lastUsage);
+    }
+    Reply radioSearch(PlanTokenValidation.Session session,boolean consent,boolean creditsProtected,String raw,Set<String> available)throws IOException{
+        if(!creditsProtected)throw new PlanAuthFailure("TUTOR_CONSENT_OR_SESSION");
+        String token=credential(session,consent);
+        ObjectNode body=radioSearchBody(raw,available);
+        lastUsage=null;lastCitations=List.of();
+        String result=request(RESPONSES,token,JSON.writeValueAsString(body),true);
+        return new Reply(result,lastUsage,lastCitations);
+    }
+    static ObjectNode radioSearchBody(String raw,Set<String> available)throws IOException{
+        ObjectNode body=requestBody(raw,available);
+        if(body.path("input").size()!=1||!"user".equals(body.path("input").get(0).path("role").asText()))throw new PlanAuthFailure("TUTOR_INVALID_REQUEST");
+        body.putArray("tools").addObject().put("type","web_search");
+        return body;
     }
     String respond(PlanTokenValidation.Session session,boolean consent,String raw,Set<String> available)throws IOException{
         lastUsage=null;
@@ -143,7 +160,8 @@ final class PlanInferenceHttp {
         return "OTHER";
     }
     static String decodeTutorResponse(String header,String raw,String requestId)throws IOException{return decodeTutorReply(header,raw,requestId).text;}
-    static Reply decodeTutorReply(String header,String raw,String requestId)throws IOException{
+    static Reply decodeTutorReply(String header,String raw,String requestId)throws IOException{return decodeReply(header,raw,requestId,false);}
+    static Reply decodeReply(String header,String raw,String requestId,boolean search)throws IOException{
         String kind=mediaKind(header);
         String clean=raw.startsWith("\uFEFF")?raw.substring(1):raw;
         String start=clean.stripLeading();
@@ -163,12 +181,13 @@ final class PlanInferenceHttp {
         }
         // Some transports label SSE as plain text/binary or omit the media type. Accept only real SSE frames.
         if(start.startsWith("data:")||start.startsWith("event:")||start.startsWith(":")||start.startsWith("id:")||start.startsWith("retry:"))
-            return completedReply(clean);
+            return completedReply(clean,search);
         throw new PlanAuthFailure("TUTOR_CONTENT_TYPE_"+kind);
     }
     static String completedText(String raw)throws IOException{return completedReply(raw).text;}
-    static Reply completedReply(String raw)throws IOException{
-        StringBuilder text=new StringBuilder();boolean done=false;Usage usage=null;
+    static Reply completedReply(String raw)throws IOException{return completedReply(raw,false);}
+    static Reply completedReply(String raw,boolean search)throws IOException{
+        StringBuilder text=new StringBuilder();boolean done=false;Usage usage=null;List<Citation> citations=List.of();
         for(String event:raw.replace("\r\n","\n").replace("\r","\n").split("\n\n")){
             StringBuilder data=new StringBuilder();
             for(String line:event.split("\n")){
@@ -202,14 +221,43 @@ final class PlanInferenceHttp {
                 JsonNode status=n.path("response").path("status");
                 if(!status.isMissingNode()&&!"completed".equals(status.asText()))throw new PlanAuthFailure("TUTOR_INVALID_STREAM");
                 usage=validUsage(n.path("response").path("usage"));
+                if(search)citations=searchCitations(n.path("response"),text.toString());
                 done=true;
             }
         }
         if(!done)throw new PlanAuthFailure("TUTOR_STREAM_INTERRUPTED");
         if(text.length()==0)throw new PlanAuthFailure("TUTOR_EMPTY_REPLY");
-        return new Reply(text.toString(),usage);
+        return new Reply(text.toString(),usage,citations);
     }
-    private String request(String address,String token,String body)throws IOException{
+    static boolean safeSource(String value){
+        if(value.length()>1000||!value.startsWith("https://"))return false;
+        try{java.net.URI uri=new java.net.URI(value);String host=uri.getHost();
+            return host!=null&&host.contains(".")&&host.matches("[A-Za-z0-9.-]+")&&!host.matches("[0-9.]+")&&!host.matches("(?i).*(\\.local|\\.localhost|\\.internal|\\.test)$")&&uri.getUserInfo()==null&&uri.getPort()==-1;
+        }catch(Exception e){return false;}
+    }
+    static List<Citation> searchCitations(JsonNode response,String streamed)throws IOException{
+        JsonNode output=response.path("output");if(!output.isArray()||output.size()>100)throw new PlanAuthFailure("TUTOR_SEARCH_NO_EVIDENCE");
+        boolean searched=false;StringBuilder finalText=new StringBuilder();Map<String,Citation> sources=new LinkedHashMap<>();
+        for(JsonNode item:output){
+            if("web_search_call".equals(item.path("type").asText())){
+                if(!"completed".equals(item.path("status").asText()))throw new PlanAuthFailure("TUTOR_SEARCH_FAILED");
+                if("search".equals(item.path("action").path("type").asText()))searched=true;
+            }
+            if(!"message".equals(item.path("type").asText())||!"assistant".equals(item.path("role").asText())||!"completed".equals(item.path("status").asText()))continue;
+            for(JsonNode part:item.path("content")){
+                if(!"output_text".equals(part.path("type").asText())||!part.path("text").isTextual())continue;
+                finalText.append(part.path("text").asText());
+                for(JsonNode annotation:part.path("annotations")){
+                    String url=annotation.path("url").asText(""),title=annotation.path("title").asText("");
+                    if("url_citation".equals(annotation.path("type").asText())&&safeSource(url)&&!title.isBlank()&&title.length()<=300)sources.putIfAbsent(url,new Citation(url,title));
+                }
+            }
+        }
+        if(!searched||sources.isEmpty()||sources.size()>30||!streamed.equals(finalText.toString()))throw new PlanAuthFailure("TUTOR_SEARCH_NO_EVIDENCE");
+        return new ArrayList<>(sources.values());
+    }
+    private String request(String address,String token,String body)throws IOException{return request(address,token,body,false);}
+    private String request(String address,String token,String body,boolean search)throws IOException{
         HttpsURLConnection c=connector.open(new URL(address));
         long deadline=System.nanoTime()+TimeUnit.SECONDS.toNanos(120);
         try{
@@ -252,8 +300,8 @@ final class PlanInferenceHttp {
                 if(System.nanoTime()>deadline)throw new PlanAuthFailure("TUTOR_TIMEOUT");
                 String raw=out.toString("UTF-8");
                 if(body==null)return raw;
-                Reply reply=decodeTutorReply(type,raw,c.getHeaderField("x-request-id"));
-                lastUsage=reply.usage;
+                Reply reply=decodeReply(type,raw,c.getHeaderField("x-request-id"),search);
+                lastUsage=reply.usage;lastCitations=reply.citations;
                 return reply.text;
             }
         }catch(IOException e){throw new PlanAuthFailure(safeCode(e));}

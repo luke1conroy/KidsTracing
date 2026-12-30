@@ -130,7 +130,8 @@ final class PlanSignInController implements AutoCloseable {
             throw new IOException("Explicit Sol selection and verified catalogue required");
         availableModels=java.util.Set.of(PlanInferenceHttp.SOL);
     }
-    synchronized void respond(String raw, boolean consent, boolean creditsProtected, ReplyObserver observer)throws IOException{
+    synchronized void respond(String raw, boolean consent, boolean creditsProtected, ReplyObserver observer)throws IOException{respond(raw,consent,creditsProtected,false,observer);}
+    synchronized void respond(String raw, boolean consent, boolean creditsProtected,boolean search, ReplyObserver observer)throws IOException{
         if(closed||discovering||responding||!consent||!creditsProtected||!"verified".equals(status())||availableModels.isEmpty())throw new IOException("Verified session, eligible model selection and credit acknowledgement required");
         final long ticket=generation;
         final PlanTokenValidation.Session current=session;
@@ -138,7 +139,7 @@ final class PlanSignInController implements AutoCloseable {
         responding=true;
         worker.execute(()->{
             PlanInferenceHttp.Reply result=null;String diagnostic="TUTOR_CONNECTION";
-            try{result=new PlanInferenceHttp(url->(javax.net.ssl.HttpsURLConnection)url.openConnection()).respondWithUsage(current,true,raw,models);}catch(Exception e){diagnostic=PlanInferenceHttp.safeCode(e);}
+            try{PlanInferenceHttp transport=new PlanInferenceHttp(url->(javax.net.ssl.HttpsURLConnection)url.openConnection());result=search?transport.radioSearch(current,true,true,raw,models):transport.respondWithUsage(current,true,raw,models);}catch(Exception e){diagnostic=PlanInferenceHttp.safeCode(e);}
             synchronized(this){
                 responding=false;
                 if(closed||ticket!=generation||current!=session||!"verified".equals(status()))observer.failed("TUTOR_CONSENT_OR_SESSION");
