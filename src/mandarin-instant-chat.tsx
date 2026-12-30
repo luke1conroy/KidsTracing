@@ -310,7 +310,8 @@ export function InstantChat({verified,models,lesson,profile='default',send,onLes
      practiceRun.current=step.run
      if(step.grade){
       const previousBest=practice.grades.length?Math.max(...practice.grades.map(g=>g.correct)):step.grade.correct
-      updateWindow(recordReply(windowRef.current,{id:newId(),recognized:true,grade:step.grade,improvedWords:Math.max(0,step.grade.correct-previousBest)}))setLastGrade({target:practice.target,grade:step.grade,heard:transcript});setPracticeNote(step.grade.perfect?'Matched the practice phrase.':step.state==='complete'?'Moving on after three scored attempts.':'Listen and try the phrase again.')}
+      updateWindow(recordReply(windowRef.current,{id:newId(),recognized:true,grade:step.grade,improvedWords:Math.max(0,step.grade.correct-previousBest)}))
+      setLastGrade({target:practice.target,grade:step.grade,heard:transcript});setPracticeNote(step.grade.perfect?'Matched the practice phrase.':step.state==='complete'?'Moving on after three scored attempts.':'Listen and try the phrase again.')}
      else setPracticeNote(step.reason==='ungraded'?'Recognition was unclear; no score.':'Practice skipped.')
      if(step.state==='retry'){
       const turn=frameRef.current?.turn??historyRef.current.at(-1)?.turn
