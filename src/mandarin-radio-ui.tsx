@@ -298,7 +298,7 @@ export function MandarinRadio({profile,verified=false,models=[],manualSol=false,
  }
  const locked=playing||busy||reviewActive||mic.phase!=='idle'
  return <section className="lab-radio radio-source-only">
- <div className="lab-card lab-radio-hero"><small className="lab-kicker">SOURCE ONLY · RADIO V2.4 · VOICE REVIEW</small><h2>Mandarin Radio</h2>
+ <div className="lab-card lab-radio-hero"><small className="lab-kicker">SOURCE ONLY · RADIO V2.4.1 · VOICE REVIEW</small><h2>Mandarin Radio</h2>
  <p><strong>{cards.length} saved real {cards.length===1?'story':'stories'}</strong> · {prefs.level}</p>
  <button className="lab-primary" disabled={locked||blocked||jobPhase!=='idle'} onClick={()=>void generate('mix')}>{busy?'Searching actual sources…':'＋ Generate my radio'}</button>
  {jobPhase==='running'&&<button onClick={()=>void cancelGeneration()}>Cancel generation</button>}
@@ -319,7 +319,7 @@ export function MandarinRadio({profile,verified=false,models=[],manualSol=false,
  </details></section>}
  {reviewActive&&<section className="lab-card"><h3>Story review</h3><p role="status">{reviewText}</p><p>Word matching is local. Connected AI assesses factual context and grammar, not personal preferences or pronunciation.</p><input aria-label="Type review answer" value={reviewInput} onChange={e=>setReviewInput(e.target.value)}/><button onClick={()=>{typedReply.current?.(reviewInput);setReviewInput('')}}>Submit answer</button><button onClick={()=>typedReply.current?.('skip')}>Skip</button><button onClick={()=>stop('Review stopped.')}>End review</button></section>}
  {!reviewActive&&reviewText&&<section className="lab-card"><h3>Latest review</h3><p>{reviewText}</p><small>XP {reviews.attempts.reduce((n,a)=>n+a.xp,0)} · {missedRadioWords(reviews).length} words to revisit · {assessments.attempts.length} AI assessments</small></section>}
- {cards.length>0&&<section className="lab-card"><h3>Saved stories · {cards.length}</h3><div className="radio-queue">{cards.map((c,i)=>c.kind==='searched'&&c.citation&&<div className="radio-queue-row" key={c.id}><button disabled={busy||mic.phase!=='idle'} aria-current={index===i} onClick={()=>{progress(i);void start(i)}}><strong>{i+1}. {c.title}</strong><small>{c.reportedDate??'Date not stated'} · Sourced</small></button><button disabled={locked} onClick={()=>removeStory(c.id)} aria-label={'Delete '+c.title}>Delete</button></div>)}</div></section>}
+ {cards.length>0&&<section className="lab-card"><h3>Saved stories · {cards.length}</h3><div className="radio-queue">{cards.map((c,i)=>c.kind==='searched'&&c.citation&&<div className="radio-queue-row" key={c.id}><button className="radio-queue-story" disabled={busy||mic.phase!=='idle'} aria-current={index===i} onClick={()=>{progress(i);void start(i)}}><strong>{i+1}. {c.title}</strong><small>{c.reportedDate??'Date not stated'} · Sourced</small></button><button className="radio-queue-delete" disabled={locked} onClick={()=>removeStory(c.id)} aria-label={'Delete '+c.title}>Delete</button></div>)}</div></section>}
  <section className="lab-card"><details open={setupOpen} onToggle={e=>{setSetupOpen(e.currentTarget.open);if(e.currentTarget.open)onOnlineOpen?.()}}><summary>Account & preferences</summary>{connectionSetup}
  {!radioModelEligible({verified,models,manualSol})?<p>Connect once and choose an eligible model. Tap a topic again after setup.</p>:<>
  {models[0]==='gpt-6.2-sol'&&<small>Sol Low uses shared plan allowance.</small>}
