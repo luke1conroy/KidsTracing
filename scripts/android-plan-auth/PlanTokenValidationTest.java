@@ -72,6 +72,49 @@ public final class PlanTokenValidationTest {
             PlanTokenValidation.validate(response(token).toString().replace("\"scope\":", "\"scope\":\"invalid\",\"scope\":"),jwks,CLIENT,NONCE,null);
             throw new AssertionError("Duplicate JSON field accepted");
         }catch(IOException expected){}
+        // Renewable credential continuity: fake provider responses only.
+        String renewedId=JWT.create().withKeyId("test-key").withIssuer(ISSUER).withAudience(CLIENT)
+            .withSubject(SUB).withExpiresAt(Date.from(Instant.now().plusSeconds(120))).sign(signing);
+        ObjectNode rotated=response(renewedId).put("access_token","fake-new-access").put("refresh_token","fake-new-refresh");
+        PlanTokenValidation.Session renewed=PlanTokenValidation.refresh(rotated.toString(),jwks,session);
+        check(renewed.accessToken.equals("fake-new-access")&&renewed.refreshToken.equals("fake-new-refresh")&&renewed.subject.equals(SUB));
+        check(renewed.clientId.equals(CLIENT)&&renewed.nonce.equals(NONCE)&&renewed.idToken.equals(renewedId));
+        check(!PlanTokenValidation.renewalDue(renewed,Instant.now().getEpochSecond()));
+        check(PlanTokenValidation.renewalDue(renewed,renewed.expiresAt));
+        for(ObjectNode bad:List.of(
+            rotated.deepCopy().put("refresh_token","fake-refresh"),
+            rotated.deepCopy().put("scope","openid offline_access resource.invoke"),
+            rotated.deepCopy().put("scope",SCOPES+" extra"),
+            rotated.deepCopy().put("id_token",claims().withSubject("other-subject").sign(signing)),
+            rotated.deepCopy().put("id_token",claims().withAudience("oaiapp_other").sign(signing)),
+            rotated.deepCopy().put("id_token",claims().withClaim("nonce","different").sign(signing)),
+            rotated.deepCopy().put("id_token",claims().sign(wrong)),
+            rotated.deepCopy().put("expires_in",0))){
+            try{PlanTokenValidation.refresh(bad.toString(),jwks,session);throw new AssertionError("Invalid renewal accepted");}
+            catch(PlanAuthFailure e){check(!e.getMessage().contains("fake-new-refresh"));}
+        }
+        // RFC OAuth refresh may omit the ID token and scope. In that case the
+        // new resource token itself must carry the signed subject/client/grant.
+        String resource=JWT.create().withKeyId("test-key").withIssuer(ISSUER).withAudience("https://api.openai.com/v1")
+            .withSubject(SUB).withClaim("client_id",CLIENT).withClaim("scope",SCOPES)
+            .withExpiresAt(Date.from(Instant.now().plusSeconds(3600))).sign(signing);
+        ObjectNode noId=rotated.deepCopy().put("access_token",resource);
+        noId.remove("id_token");noId.remove("scope");
+        PlanTokenValidation.Session resourceRenewed=PlanTokenValidation.refresh(noId.toString(),jwks,session);
+        check(resourceRenewed.idToken.equals(session.idToken)&&resourceRenewed.scopes.equals(session.scopes));
+        try{PlanTokenValidation.refresh(noId.deepCopy().put("access_token","opaque-unbound").toString(),jwks,session);throw new AssertionError("Unbound renewal accepted");}
+        catch(PlanAuthFailure expected){check(expected.code.equals("REFRESH_IDENTITY"));}
+        // This payload codec is only called on authenticated Keystore plaintext.
+        String host=PlanAuthorizationTest.HOST;
+        byte[] record=new PlanSessionRecord(host,CLIENT,SUB,renewed).encode();
+        PlanSessionRecord loaded=PlanSessionRecord.decodeAuthenticated(record,host);
+        check(loaded.session.refreshToken.equals(renewed.refreshToken)&&loaded.session.expiresAt==renewed.expiresAt);
+        check(loaded.session.scopes.equals(renewed.scopes)&&loaded.session.subject.equals(SUB));
+        try{PlanSessionRecord.decodeAuthenticated(record,"urn:uuid:00000000-0000-0000-0000-000000000000");throw new AssertionError("Wrong host accepted");}
+        catch(PlanAuthFailure expected){check(expected.code.equals("SESSION_STORAGE_INVALID"));}
+        byte[] registration=new PlanSessionRecord(host,CLIENT,SUB,null).encode();
+        check(PlanSessionRecord.decodeAuthenticated(registration,host).session==null&&!new String(registration,java.nio.charset.StandardCharsets.UTF_8).contains("refresh_token"));
+        java.util.Arrays.fill(record,(byte)0);java.util.Arrays.fill(registration,(byte)0);
         // A verified, synthetic account token must still be restricted to discovered models.
         PlanInferenceHttp guarded=new PlanInferenceHttp(url->{throw new AssertionError("Network must not be used by rejected requests");});
         String request="{\"model\":\"not-in-catalogue\",\"instructions\":\"lesson\",\"input\":[{\"role\":\"user\",\"content\":\"你好\"}]}";

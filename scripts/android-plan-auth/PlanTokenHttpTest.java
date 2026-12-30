@@ -34,6 +34,7 @@ public final class PlanTokenHttpTest {
         public long getContentLengthLong(){return -1;}
         public OutputStream getOutputStream()throws IOException{if(sendFailure!=null)throw sendFailure;return sent;}
         public InputStream getInputStream(){return new ByteArrayInputStream(response);}
+        public InputStream getErrorStream(){return new ByteArrayInputStream(response);}
     }
     public static void main(String[] args)throws Exception{
         Fake[] captured=new Fake[1];
@@ -75,6 +76,17 @@ public final class PlanTokenHttpTest {
         PlanTokenHttp interrupted=new PlanTokenHttp(url->{Fake x=new Fake(url);x.responseFailure=new EOFException("private-code");return x;});
         try{interrupted.exchange(attempt());throw new AssertionError("Missing response accepted");}
         catch(PlanAuthFailure expected){check(expected.code.equals("TOKEN_RESPONSE_EOF"));}
+        PlanTokenValidation.Session saved=new PlanTokenValidation.Session("test-subject",null,"oaiapp_test","fake-access","fake-refresh","fake-id","fake-nonce",java.util.Set.of("openid","offline_access","resource.invoke","chatgpt.tokens.use.direct"),123,123);
+        check(http.refresh(saved).contains("example"));
+        check(captured[0].getURL().toString().equals(PlanTokenHttp.TOKEN)&&captured[0].disconnected);
+        String refreshForm=captured[0].sent.toString("UTF-8");
+        check(refreshForm.contains("grant_type=refresh_token")&&refreshForm.contains("client_id=oaiapp_test")&&refreshForm.contains("refresh_token=fake-refresh")&&!refreshForm.contains("scope=")&&refreshForm.contains("resource=https%3A%2F%2Fapi.openai.com%2Fv1"));
+        http.revoke(saved);
+        check(captured[0].getURL().toString().equals(PlanTokenHttp.REVOKE)&&captured[0].disconnected&&captured[0].sent.toString("UTF-8").equals("token=fake-refresh&token_type_hint=refresh_token&client_id=oaiapp_test"));
+        PlanTokenHttp expired=new PlanTokenHttp(url->{Fake x=new Fake(url);x.status=400;x.response="{\"error\":\"invalid_grant\",\"error_description\":\"fake-refresh\"}".getBytes(StandardCharsets.UTF_8);return x;});
+        try{expired.refresh(saved);throw new AssertionError("Expired refresh accepted");}
+        catch(PlanAuthFailure failure){check(failure.code.equals("REFRESH_HTTP_400_invalid_grant")&&PlanTokenHttp.terminalRefresh(failure.code)&&!failure.getMessage().contains("fake-refresh"));}
+        check(!PlanTokenHttp.terminalRefresh("REFRESH_HTTP_503"));
         System.out.println("Token transport tests passed; simulated HTTPS only.");
     }
 }

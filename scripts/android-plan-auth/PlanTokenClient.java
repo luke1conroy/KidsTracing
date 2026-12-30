@@ -11,4 +11,11 @@ final class PlanTokenClient {
         String tokenResponse=http.exchange(exchange);
         return PlanTokenValidation.validate(tokenResponse,http.keys(),exchange.clientId,exchange.nonce,expectedSubject);
     }
+    PlanTokenValidation.Session refresh(PlanTokenValidation.Session prior)throws IOException{
+        // Resolve verification keys before rotating the refresh token. A network failure
+        // retrieving keys must never invalidate the last known renewable credential.
+        String keys=http.keys();
+        return PlanTokenValidation.refresh(http.refresh(prior),keys,prior);
+    }
+    void revoke(PlanTokenValidation.Session prior)throws IOException{http.revoke(prior);}
 }

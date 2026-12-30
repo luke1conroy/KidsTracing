@@ -3,7 +3,7 @@ on:
   pull_request:
     branches: [main]
   push:
-    branches: [feature/mandarin-lab, experiment/kokoro-on-device, experiment/mandarin-graded-voice, experiment/mandarin-five-minute-voice, experiment/mandarin-radio, experiment/mandarin-radio-model-choice, experiment/mandarin-radio-simple-player, experiment/mandarin-radio-source-search, experiment/mandarin-radio-source-only, experiment/mandarin-radio-search-evidence, experiment/mandarin-radio-background, experiment/mandarin-radio-voice-review]
+    branches: [feature/mandarin-lab, experiment/kokoro-on-device, experiment/mandarin-graded-voice, experiment/mandarin-five-minute-voice, experiment/mandarin-radio, experiment/mandarin-radio-model-choice, experiment/mandarin-radio-simple-player, experiment/mandarin-radio-source-search, experiment/mandarin-radio-source-only, experiment/mandarin-radio-search-evidence, experiment/mandarin-radio-background, experiment/mandarin-radio-voice-review, experiment/mandarin-secure-session]
   workflow_dispatch:
 permissions:
   contents: read

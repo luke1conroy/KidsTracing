@@ -12,6 +12,10 @@ import java.util.concurrent.TimeUnit;
 final class PlanTokenHttp {
     static final String TOKEN = "https://auth.openai.com/api/accounts/oauth/token";
     static final String JWKS = "https://auth.openai.com/.well-known/jwks.json";
+    // Fixed endpoint verified against OpenAI's published OIDC discovery metadata.
+    static final String REVOKE="https://auth.openai.com/api/accounts/oauth/revoke";
+    private static final String RESOURCE="https://api.openai.com/v1";
+    private static final java.util.Set<String> TERMINAL_REFRESH=java.util.Set.of("invalid_grant","invalid_refresh_token","token_expired","refresh_token_expired","refresh_token_invalidated","refresh_token_reused","invalid_client");
     private static final int MAX_BYTES = 256 * 1024;
     interface Connector { HttpsURLConnection open(URL url) throws IOException; }
     private final Connector connector;
@@ -24,6 +28,31 @@ final class PlanTokenHttp {
         catch(IllegalStateException e){throw new PlanAuthFailure("TOKEN_CODE_EXPIRED");}
     }
     String keys() throws IOException { return request(JWKS, null, "KEYS"); }
+    private static String encode(String v){try{return URLEncoder.encode(v,"UTF-8");}catch(java.io.UnsupportedEncodingException e){throw new AssertionError(e);}}
+    String refresh(PlanTokenValidation.Session prior)throws IOException{
+        if(prior==null||!prior.clientId.matches("oaiapp_[A-Za-z0-9_-]{1,200}"))throw new PlanAuthFailure("REFRESH_FIELDS");
+        return request(TOKEN,"grant_type=refresh_token&client_id="+encode(prior.clientId)+"&refresh_token="+encode(prior.refreshToken)+"&resource="+encode(RESOURCE),"REFRESH");
+    }
+    void revoke(PlanTokenValidation.Session prior)throws IOException{
+        if(prior==null)return;
+        if(!prior.clientId.matches("oaiapp_[A-Za-z0-9_-]{1,200}"))throw new PlanAuthFailure("REVOKE_FIELDS");
+        request(REVOKE,"token="+encode(prior.refreshToken)+"&token_type_hint=refresh_token&client_id="+encode(prior.clientId),"REVOKE");
+    }
+    static boolean terminalRefresh(String code){
+        return code!=null&&(code.startsWith("REFRESH_HTTP_")&&TERMINAL_REFRESH.stream().anyMatch(x->code.endsWith("_"+x))||
+            java.util.Set.of("REFRESH_FIELDS","REFRESH_SCOPE","REFRESH_LIFETIME","REFRESH_IDENTITY").contains(code));
+    }
+    private static String refreshError(HttpsURLConnection c,long deadline){
+        // Never propagate provider data, only named OAuth error codes from a bounded response.
+        try(InputStream in=c.getErrorStream()){
+            if(in==null)return "";
+            ByteArrayOutputStream out=new ByteArrayOutputStream();
+            byte[] b=new byte[512];
+            for(int n;(n=in.read(b))!=-1;){if(System.nanoTime()>deadline||out.size()+n>4096)return "";out.write(b,0,n);}
+            String value=PlanTokenValidation.object(out.toString("UTF-8")).path("error").asText("");
+            return TERMINAL_REFRESH.contains(value)?"_"+value:"";
+        }catch(Exception ignored){return "";}
+    }
 
     // Classify only known exception types, never messages or URLs from the provider.
     private static PlanAuthFailure networkFailure(String phase,String step,IOException error) {
@@ -72,7 +101,9 @@ final class PlanTokenHttp {
             } else c.setRequestMethod("GET");
             step="RESPONSE";
             int status = c.getResponseCode();
-            if (status != 200) throw new PlanAuthFailure(phase+"_HTTP_"+status);
+            if (status != 200) throw new PlanAuthFailure(phase+"_HTTP_"+status+("REFRESH".equals(phase)?refreshError(c,deadline):""));
+            // RFC 7009 revocation succeeds with HTTP 200 and an empty body.
+            if("REVOKE".equals(phase))return "";
             String contentType=c.getContentType();
             if (contentType==null || !contentType.split(";",2)[0].trim().toLowerCase(Locale.ROOT).equals("application/json"))
                 throw new PlanAuthFailure(phase+"_CONTENT_TYPE");

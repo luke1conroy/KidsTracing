@@ -11,7 +11,7 @@ import javax.crypto.KeyGenerator;
 import javax.crypto.SecretKey;
 import javax.crypto.spec.GCMParameterSpec;
 
-/** Native-only credential vault. Not registered with Capacitor or enabled yet. */
+/** Native-only authenticated encryption in app-private no-backup storage. */
 final class PlanCredentialVault {
     private static final String ALIAS="mandarin.plan.session.v1";
     private static final int MAX=262144;
@@ -41,6 +41,11 @@ final class PlanCredentialVault {
             byte[] iv=c.getIV(), encrypted=c.doFinal(session);
             if(iv.length!=12)throw new IOException("Unexpected IV");
             out=file.startWrite();out.write(1);out.write(iv);out.write(encrypted);file.finishWrite(out);out=null;
+            // AtomicFile's implementation can log an unsuccessful rename. Confirm
+            // the stored plaintext matches exactly before using rotated credentials.
+            byte[] written=load();
+            try{if(written==null||!java.security.MessageDigest.isEqual(session,written))throw new IOException("Session write unconfirmed");}
+            finally{if(written!=null)java.util.Arrays.fill(written,(byte)0);}
         }catch(Exception e){if(out!=null)file.failWrite(out);throw new IOException("Session storage failed");}
     }
     synchronized byte[] load()throws IOException{
@@ -56,7 +61,14 @@ final class PlanCredentialVault {
         }catch(Exception e){throw new IOException("Stored session unavailable; sign in again");}
     }
     synchronized void clear()throws IOException{
-        try{store().deleteEntry(ALIAS);file.delete();}
-        catch(Exception e){throw new IOException("Session removal failed");}
+        boolean keyRemoved=false,filesRemoved=false;
+        try{KeyStore ks=store();if(ks.containsAlias(ALIAS))ks.deleteEntry(ALIAS);keyRemoved=!ks.containsAlias(ALIAS);}
+        catch(Exception ignored){}
+        try{
+            file.delete();
+            File base=file.getBaseFile();
+            filesRemoved=!base.exists()&&!new File(base.getPath()+".bak").exists()&&!new File(base.getPath()+".new").exists();
+        }catch(Exception ignored){}
+        if(!keyRemoved&&!filesRemoved)throw new IOException("Session removal failed");
     }
 }

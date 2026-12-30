@@ -10,15 +10,30 @@ import com.getcapacitor.annotation.CapacitorPlugin;
 @CapacitorPlugin(name="MandarinPlanAuth")
 public final class MandarinPlanAuthPlugin extends Plugin {
     private PlanSignInController controller;
-    @Override public void load(){controller=new PlanSignInController(getContext());}
+    @Override public void load(){controller=PlanSignInController.get(getContext());}
     private JSObject state(){
         JSObject result=new JSObject();
         result.put("status",controller==null?"disconnected":controller.status());
         result.put("detail",controller==null?"IDLE":controller.detail());
         result.put("hasRegistration",controller!=null&&controller.hasRegistration());
+        result.put("hasSavedSession",controller!=null&&controller.hasSavedSession());
         return result;
     }
-    @PluginMethod public void status(PluginCall call){call.resolve(state());}
+    @PluginMethod public void status(PluginCall call){
+        // Authentication renewal is allowed only in active UI, never while Radio
+        // is fetching in the background. No model request is triggered here.
+        if(getActivity()==null){call.resolve(state());return;}
+        getActivity().runOnUiThread(()->{
+            if(controller!=null&&getActivity()!=null&&getActivity().hasWindowFocus())controller.refreshIfDue();
+            call.resolve(state());
+        });
+    }
+    @PluginMethod public void retrySession(PluginCall call){
+        try{
+            if(controller==null)throw new IllegalStateException();
+            controller.retrySession();call.resolve(state());
+        }catch(Exception e){call.reject("Saved session renewal unavailable");}
+    }
     @PluginMethod public void begin(PluginCall call){
         if(!Boolean.TRUE.equals(call.getBoolean("consent"))){call.reject("Explicit sign-in consent required");return;}
         getActivity().runOnUiThread(()->{
@@ -105,12 +120,16 @@ public final class MandarinPlanAuthPlugin extends Plugin {
         catch(Exception e){call.reject("Could not cancel this Radio job","TUTOR_RADIO_STORE");}
     }
     @PluginMethod public void cancel(PluginCall call){
-        if(controller!=null)controller.cancel();
-        call.resolve(state());
+        if(controller!=null)controller.cancel(ignored->call.resolve(state()));
+        else call.resolve(state());
     }
     @PluginMethod public void clearRegistration(PluginCall call){
-        if(controller!=null)controller.clearRegistration();
-        call.resolve(state());
+        if(controller!=null)controller.clearRegistration(ignored->call.resolve(state()));
+        else call.resolve(state());
     }
-    @Override protected void handleOnDestroy(){if(controller!=null){controller.close();controller=null;}super.handleOnDestroy();}
+    @Override protected void handleOnDestroy(){
+        // Activity recreation is not sign-out. The process-owned controller
+        // serializes rotating-token refresh and survives UI recreation.
+        controller=null;super.handleOnDestroy();
+    }
 }
