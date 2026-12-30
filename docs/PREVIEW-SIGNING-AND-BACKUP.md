@@ -51,3 +51,10 @@ This is a possible recovery path **only if the old preview is still installed an
 
 4. Paste into a new private local text file (UTF-8) named `Mandarin-Lab-legacy-progress.json`. Check the file is nonempty and valid JSON without exposing its contents unnecessarily. Validate this file with the new app's pure backup parser before any uninstall; if validation fails, keep the old app and original file and investigate. The file is not encrypted. Clear the clipboard afterward and store the backup privately.
 5. Turn off USB debugging/revoke debugging access afterward. If the certificate does not match, only after verifying the backup and getting the owner's approval for replacement should the old app be removed. Restore from the saved file through the new app's document picker; verify profile, progress and XP before discarding the backup. If the old WebView isn't debuggable, no data is accessible through this method; do not suggest broad phone access as a workaround.
+
+## Verified signature comparison (30 Dec 2026)
+
+- Prior supplied graded-voice APK `36778ed`: certificate SHA-256 `745cff618d4f6f91c7dff4a3b636238b8c348d645d06c745796de9dbc0e2ca78` (APK v2 certificate read from the exact digest-verified previous Library file).
+- New five-minute APK `9500136`: certificate SHA-256 `a8f817e988ab321ca607f4b8c73ea0ccec001b0f128e79084d3434a69fc0db07` (SDK signer verification, matched independently extracted certificate). CI reported durable key secrets not configured.
+
+These APKs cannot upgrade over one another in place under Android's matching certificate rule. The actual installed phone certificate has not been inspected. Keep the existing app installed until the verified backup/migration path is ready. This comparison does not expose a private key or user data.
