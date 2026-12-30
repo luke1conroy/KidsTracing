@@ -207,3 +207,18 @@
 .mandarin-lab .lab-radio-topics label{margin:0;display:flex;align-items:flex-start;gap:9px}
 .mandarin-lab .lab-radio textarea{min-height:78px}
 .mandarin-lab .lab-radio p{overflow-wrap:anywhere}
+
+.radio-source-only .lab-card{padding:16px;margin:12px 0}
+.radio-source-only .lab-radio-hero h2,.radio-current h2{margin:6px 0}
+.radio-source-only .lab-radio-hero>.lab-primary{display:block;width:100%;margin:12px 0;font-size:1.08rem;min-height:48px}
+.radio-source-only .radio-topic-chips{display:flex;flex-wrap:wrap;gap:6px;margin:10px 0}
+.radio-source-only .radio-topic-chips button{padding:8px 11px;font-size:.88rem;min-height:40px}
+.radio-source-only .radio-topic-chips button[aria-pressed=true]{border:2px solid currentColor}
+.radio-source-only .radio-queue{display:grid;gap:7px}
+.radio-source-only .radio-queue-row{display:flex;gap:6px;align-items:center}
+.radio-source-only .radio-queue-row>button:first-child{flex:1;text-align:left;display:grid;gap:4px;padding:12px;min-width:0}
+.radio-source-only .radio-queue-row>button:first-child[aria-current=true]{border:2px solid currentColor}
+.radio-source-only .radio-queue-row>button:last-child{font-size:.8rem}
+.radio-source-only .radio-source-link{font-size:.9rem;overflow-wrap:anywhere}
+.radio-source-only .lab-radio-controls{display:flex;flex-wrap:wrap;gap:6px}
+.radio-source-only details>summary{padding:8px 0;cursor:pointer}

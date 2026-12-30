@@ -1,6 +1,6 @@
 import {useEffect,useRef,useState,type ReactNode} from 'react'
 import {Capacitor} from '@capacitor/core'
-import {radioTopics,type RadioTopic,type RadioCard,type RadioWord,type RadioPrefs,type RadioCitation,type RadioSegment,radioModelEligible,radioPrefsKey,readRadioPrefs,saveRadioPrefs,pickRadioTopic,offlineRadio,searchRadioPlaylist,readRadioQueue,radioQueueKey,appendRadioQueue,RADIO_QUEUE_MAX,markMission,RadioPlayback} from './mandarin-radio'
+import {radioTopics,type RadioTopic,type RadioCard,type RadioWord,type RadioPrefs,type RadioCitation,type RadioSegment,radioModelEligible,radioPrefsKey,readRadioPrefs,saveRadioPrefs,searchRadioPlaylist,readRadioQueue,radioQueueKey,saveSourceQueue,appendRadioQueue,RADIO_QUEUE_MAX,RadioPlayback} from './mandarin-radio'
 import {kokoroAvailable,checkKokoro,speakKokoro} from './mandarin-kokoro'
 import {checkTutorVoice,checkEnglishHelp,speakTutorText,speakEnglishHelp,stopTutorVoice} from './mandarin-tutor-audio'
 import {speakLine} from './mandarin-voice'
@@ -9,15 +9,16 @@ import {tutorFailure} from './mandarin-instant-session'
 import {useLocalMandarinSpeech} from './mandarin-local-speech'
 import {type TokenUsage} from './mandarin-lesson-checkpoint'
 
-export function MandarinRadio({profile,revision=[],verified=false,models=[],manualSol=false,send,connectionSetup,onOnlineOpen}:{profile:string;revision?:RadioWord[];verified?:boolean;models?:string[];manualSol?:boolean;connectionSetup?:ReactNode;onOnlineOpen?:()=>void;send?:(request:string)=>Promise<{text:string;usage?:TokenUsage;citations?:RadioCitation[]}>}){
+export function MandarinRadio({profile,verified=false,models=[],manualSol=false,send,connectionSetup,onOnlineOpen}:{profile:string;revision?:RadioWord[];verified?:boolean;models?:string[];manualSol?:boolean;connectionSetup?:ReactNode;onOnlineOpen?:()=>void;send?:(request:string)=>Promise<{text:string;usage?:TokenUsage;citations?:RadioCitation[]}>}){
  const [prefs,setPrefs]=useState<RadioPrefs>(()=>{try{return readRadioPrefs(localStorage.getItem(radioPrefsKey(profile)))}catch{return readRadioPrefs(null)}})
- const [topic,setTopic]=useState<RadioTopic>(()=>prefs.topics[0]??'life')
+ const [topic,setTopic]=useState<RadioTopic>(()=>prefs.topics[0]??'football')
  const [saved,setSaved]=useState(()=>{try{return readRadioQueue(localStorage.getItem(radioQueueKey(profile)))}catch{return readRadioQueue(null)}})
- const [cards,setCards]=useState<RadioCard[]>(()=>saved.cards.length?saved.cards:offlineRadio(topic,revision))
+ const cards=saved.cards
  const [index,setIndex]=useState(0),idx=useRef(0)
  const [slow,setSlow]=useState(false),[english,setEnglish]=useState(true)
  const [playing,setPlaying]=useState(false),playingRef=useRef(false)
- const [status,setStatus]=useState('Ready to listen. No account or setup required.')
+ const [status,setStatus]=useState(saved.cards.length?'Saved real stories are ready to play.':'No sourced stories yet. Choose a topic to add real stories.')
+ const [setupOpen,setSetupOpen]=useState(false)
  const [audioError,setAudioError]=useState(false),[spoken,setSpoken]=useState(0)
  const [protectedCredits,setProtectedCredits]=useState(false)
  const [busy,setBusy]=useState(false),busyRef=useRef(false)
@@ -26,34 +27,30 @@ export function MandarinRadio({profile,revision=[],verified=false,models=[],manu
  const [blocked,setBlocked]=useState(false)
  const player=useRef(new RadioPlayback()).current,serial=useRef(0),active=useRef(true)
  const mic=useLocalMandarinSpeech()
+ const testAbort=useRef<AbortController|null>(null)
  const present=cards[index]
+ const eligible=radioModelEligible({verified,models,manualSol})&&protectedCredits&&!!send
  function progress(i:number){idx.current=i;setIndex(i);setShowAnswer(false)}
  function updatePrefs(next:RadioPrefs){
   setPrefs(next)
   try{saveRadioPrefs(localStorage,profile,next)}catch{setStatus('Could not save your radio settings. They are available in this session only.')}
  }
  function stop(reason='Paused. Resume to replay the current story.'){
-  serial.current++;player.stop();playingRef.current=false;setPlaying(false)
+  serial.current++;player.stop();testAbort.current?.abort();testAbort.current=null;playingRef.current=false;setPlaying(false)
   if(active.current)setStatus(reason)
  }
  useEffect(()=>{
   active.current=true
   const hidden=()=>{if(document.hidden){stop('Paused when app left the foreground.');void mic.cancel()}}
   document.addEventListener('visibilitychange',hidden)
-  return()=>{active.current=false;serial.current++;player.stop();void mic.cancel();void stopTutorVoice();document.removeEventListener('visibilitychange',hidden)}
+  return()=>{active.current=false;serial.current++;player.stop();testAbort.current?.abort();void mic.cancel();void stopTutorVoice();document.removeEventListener('visibilitychange',hidden)}
  },[])
  useEffect(()=>{setProtectedCredits(false);setBlocked(false)},[verified,models.join('|'),manualSol])
- function localPlaylist(next:RadioTopic){
-  stop('Local sample loaded. This is language practice, not a news report.');setCards(offlineRadio(next,revision));progress(0)
- }
- function choose(next:RadioTopic){
-  setTopic(next);setStatus('Topic selected for next search. Current queue unchanged.')
- }
  function toggle(t:RadioTopic){
   updatePrefs({...prefs,topics:prefs.topics.includes(t)?prefs.topics.filter(x=>x!==t):[...prefs.topics,t]})
  }
  async function start(at=idx.current,settings={slow,english,continuous:true},playlist=cards){
-  if(!active.current||busyRef.current||!playlist[at]||document.hidden)return
+  if(!active.current||busyRef.current||playlist[at]?.kind!=='searched'||!playlist[at]?.citation||document.hidden)return
   const ticket=++serial.current
   player.stop();playingRef.current=true;setPlaying(true);setAudioError(false);setSpoken(0);setStatus('Starting local voice. The first story may take a few seconds…')
   let completed=0,skippedEnglish=false
@@ -78,15 +75,17 @@ export function MandarinRadio({profile,revision=[],verified=false,models=[],manu
   }catch(e){if(active.current&&ticket===serial.current){setAudioError(true);setStatus((e instanceof Error?e.message:'Local audio could not complete.')+' Check media volume / Bluetooth; use Test Mandarin voice below.')}}
   finally{if(active.current&&ticket===serial.current){playingRef.current=false;setPlaying(false)}}
  }
- function playOffline(){
-  const local=saved.cards.length?saved.cards:offlineRadio(topic,revision)
-  const at=Math.max(0,local.findIndex(c=>c.id===cards[idx.current]?.id))
-  setCards(local);progress(at);void start(at,{slow,english,continuous:true},local)
- }
- function testVoice(){
-  const sample:RadioCard[]=[{id:'offline-voice-test',title:'Mandarin voice test',kind:'offline',hanzi:'你好！',pinyin:'Nǐ hǎo!',english:'Hello!',words:[],question:'',answer:''}]
-  setCards(sample);progress(0);setTopic('life')
-  void start(0,{slow:false,english:false,continuous:false},sample)
+ function playSaved(){if(cards.length)void start(idx.current)}
+ async function testVoice(){
+  if(playingRef.current||busyRef.current||mic.phase!=='idle')return
+  const control=new AbortController();testAbort.current=control
+  playingRef.current=true;setPlaying(true);setStatus('Sound check only · speaking 你好. No story added.')
+  try{
+   const speak=createRadioSpeaker({android:Capacitor.getPlatform()==='android',hasKokoro:kokoroAvailable,checkKokoro:async()=> (await checkKokoro()).available,checkDeviceChinese:checkTutorVoice,checkEnglish:checkEnglishHelp,kokoro:(text,signal,slower)=>speakKokoro(text,3,signal,slower),deviceChinese:speakTutorText,english:speakEnglishHelp,browser:speakLine,report:setStatus,englishSkipped:()=>{},segmentDone:()=>{}})
+   await speak({language:'zh',text:'你好！',slow:false},control.signal)
+   if(!control.signal.aborted&&active.current)setStatus('Sound check completed by player. Check media volume if silent.')
+  }catch{if(!control.signal.aborted&&active.current)setStatus('Sound check failed. Check local voice and media output.')}
+  finally{if(testAbort.current===control){testAbort.current=null;playingRef.current=false;setPlaying(false)}}
  }
  function step(delta:number){
   const next=idx.current+delta
@@ -116,23 +115,25 @@ export function MandarinRadio({profile,revision=[],verified=false,models=[],manu
   else if(['stop','pause','停止','暂停'].includes(command))stop('Stopped.')
   else setStatus('Command not recognised. Use the controls while stationary.')
  }
- async function generate(){
-  if(!radioModelEligible({verified,models,manualSol})||!send||!protectedCredits||busyRef.current||blocked||playingRef.current||mic.phase!=='idle')return
+ async function generate(selected:RadioTopic|'mix'){
+  if(selected!=='mix')setTopic(selected)
+  if(!eligible){setSetupOpen(true);onOnlineOpen?.();setStatus('Connect your account and confirm allowance. Then tap Generate again. No search sent.');return}
+  if(!send||busyRef.current||blocked||playingRef.current||mic.phase!=='idle')return
   if(saved.cards.length>=RADIO_QUEUE_MAX){setStatus('Saved Radio is full. Delete selected stories before adding more.');return}
-  if(topic==='custom'&&!prefs.custom.trim()){setStatus('Enter a custom topic in settings first.');return}
-  busyRef.current=true;setBusy(true);setStatus('Searching actual sources for '+radioTopics.find(([id])=>id===topic)?.[1]+'…');setUsage(undefined)
+  if(selected==='custom'&&!prefs.custom.trim()){setStatus('Enter a custom topic in settings first.');return}
+  busyRef.current=true;setBusy(true);setStatus('Searching actual sources for '+(selected==='mix'?'your interests':radioTopics.find(([id])=>id===selected)?.[1])+'…');setUsage(undefined)
   const ticket=++serial.current
   try{
-   const result=await searchRadioPlaylist({verified,models,manualSol,creditsProtected:protectedCredits,consent:true},{topic,level:prefs.level,custom:topic==='custom'?prefs.custom:undefined,roster:topic==='armies'?prefs.roster:undefined},async body=>{setRequests(n=>n+1);return send(body)})
+   const result=await searchRadioPlaylist({verified,models,manualSol,creditsProtected:protectedCredits,consent:true},{topic:selected,topics:selected==='mix'?prefs.topics.filter(t=>t!=='custom'||!!prefs.custom.trim()):undefined,level:prefs.level,custom:prefs.custom,roster:prefs.roster},async body=>{setRequests(n=>n+1);return send(body)})
    if(active.current&&ticket===serial.current&&!document.hidden){
     const next=appendRadioQueue(saved,result.cards)
-    localStorage.setItem(radioQueueKey(profile),JSON.stringify(next));setSaved(next)
+    saveSourceQueue(localStorage,profile,next);setSaved(next)
     const previousId=cards[idx.current]?.id
     const nextIndex=next.cards.findIndex(c=>c.id===previousId)
-    setCards(next.cards);progress(nextIndex>=0?nextIndex:0)
+    progress(nextIndex>=0?nextIndex:0)
     const u=result.usage as TokenUsage|undefined
     if(u&&Number.isSafeInteger(u.inputTokens)&&Number.isSafeInteger(u.outputTokens)&&Number.isSafeInteger(u.totalTokens)&&u.inputTokens>=0&&u.outputTokens>=0&&u.totalTokens===u.inputTokens+u.outputTokens)setUsage(u)
-    setStatus((next.cards.length-saved.cards.length)+' new sourced stories added. '+next.cards.length+' saved. Press Play Radio to listen.')
+    setStatus((result.cards.length<3?'Only '+result.cards.length+' sourced stories returned. ':'')+(next.cards.length-saved.cards.length)+' new sourced stories added. '+next.cards.length+' saved. Tap a title or Play.')
    }
   }catch(e){if(active.current&&ticket===serial.current){const f=tutorFailure(e);setStatus('No stories added. Existing stories are unchanged. '+(e instanceof Error&&e.message&&!('code' in e)?e.message:f.message));setBlocked(f.blocked)}}
   finally{busyRef.current=false;if(active.current)setBusy(false)}
@@ -140,52 +141,42 @@ export function MandarinRadio({profile,revision=[],verified=false,models=[],manu
  function removeStory(id:string){
   if(playingRef.current||busyRef.current)return
   const next={version:1 as const,cards:saved.cards.filter(c=>c.id!==id)}
-  try{localStorage.setItem(radioQueueKey(profile),JSON.stringify(next));setSaved(next);if(cards.some(c=>c.id===id)){setCards(next.cards.length?next.cards:offlineRadio(topic,revision));progress(Math.max(0,Math.min(idx.current,next.cards.length-1)))}setStatus('Selected saved story deleted.')}
+  try{localStorage.setItem(radioQueueKey(profile),JSON.stringify(next));setSaved(next);if(cards.some(c=>c.id===id)){progress(Math.max(0,Math.min(idx.current,next.cards.length-1)))}setStatus('Selected saved story deleted.')}
   catch{setStatus('Could not delete the story; queue unchanged.')}
  }
  const locked=playing||busy||mic.phase!=='idle'
- return <section className="lab-radio">
- <div className="lab-card lab-radio-hero"><small className="lab-kicker">LISTEN AT YOUR PACE · SOURCE RADIO V1 · SEARCH + SAVED QUEUE</small><h2>Mandarin Radio</h2><p>Listen to saved sourced stories or offline practice. No account needed for playback. Set up while stationary; do not interact with the phone while driving.</p>
- <button className="lab-primary" disabled={busy||mic.phase!=='idle'} onClick={()=>playing?stop():playOffline()}>{playing?'⏸ Pause radio':'▶ Play Radio'}</button>
- <button disabled={locked} onClick={testVoice}>Sound check · Test Mandarin voice</button>
- <p><strong>{saved.cards.length} saved stories</strong> · {radioTopics.find(([id])=>id===topic)?.[1]} · {prefs.level}</p>
- {radioModelEligible({verified,models,manualSol})&&protectedCredits&&<><button className="lab-primary" disabled={locked||blocked} onClick={()=>void generate()}>Add new stories</button><small>Uses your plan allowance.</small></>}
- <p><small>Audio segments completed by the player: {spoken}. This cannot confirm phone sound output.</small></p>
+ return <section className="lab-radio radio-source-only">
+ <div className="lab-card lab-radio-hero"><small className="lab-kicker">SOURCE ONLY · RADIO V2.1</small><h2>Mandarin Radio</h2>
+ <p><strong>{cards.length} saved real {cards.length===1?'story':'stories'}</strong> · {prefs.level}</p>
+ <button className="lab-primary" disabled={locked||blocked} onClick={()=>void generate('mix')}>{busy?'Searching actual sources…':'＋ Generate my radio'}</button>
+ <small>{prefs.topics.length?'Mix of your saved interests':'General news mix · Irish, world and Premier League'}</small>
+ <details><summary>Or search one topic</summary><div className="radio-topic-chips">{radioTopics.map(([id,label])=><button key={id} disabled={locked||blocked} aria-pressed={topic===id} onClick={()=>void generate(id)}>{id==='football'?'Premier League':id==='world'?'World News':id==='irish'?'Irish News':id==='local'?'Limerick':id==='painting'?'40K Painting':id==='armies'?'40K Armies':label}</button>)}</div></details>
+ <small>Each Generate or topic tap searches once using your plan allowance. No imaginary stories.</small>
  <div className="lab-radio-now" role="status">{status}</div>
- {audioError&&<p role="alert">Voice could not play. Try the local Mandarin test below.</p>}
- <details open={audioError||undefined}><summary>Can’t hear anything?</summary><p>Turn up media volume, check Bluetooth/headphone output, keep the app in the foreground. This test needs no account and speaks Mandarin only.</p><p>Use Sound check above to hear 你好.</p></details>
+ {!cards.length&&<p>No sourced stories yet. Generate my radio or tap a topic. Saved stories can be replayed offline.</p>}
  </div>
- <section className="lab-card"><h3>{playing?'Listening':'Current story'} · {index+1} of {cards.length}</h3>
- {present&&<><span className="lab-radio-tag">{present.kind==='searched'?'Search-cited story · AI summary':present.kind==='source'?'Learner-supplied source · unverified':present.kind==='hobby'?'AI-generated hypothetical practice':'Offline practice · not current news'}</span><h2>{present.title}</h2>
- {present.citation&&<p><strong>Source:</strong> <a href={present.citation.url} target="_blank" rel="noopener noreferrer">{present.citation.title}</a><br/>Reported date: {present.reportedDate??'not stated'}. AI summary; check source for details.</p>}
- {present.source&&<p><strong>Date:</strong> {present.source.date}. <strong>Reference supplied by learner:</strong> {present.source.url}<br/>Not verified or fetched by this app. AI wording may be inaccurate.</p>}
- <p className="lab-pinyin" lang="zh-Latn-pinyin">{present.pinyin}</p><p className="lab-hanzi" lang="zh-Hans">{present.hanzi}</p><p>{present.english}</p>
- <div className="lab-radio-controls"><button disabled={busy||mic.phase!=='idle'||index===0} onClick={()=>step(-1)}>‹ Previous</button><button className="lab-primary" disabled={busy||mic.phase!=='idle'} onClick={()=>playing?stop():void start()}>{playing?'Pause':'▶ Play'}</button><button disabled={busy||mic.phase!=='idle'||index+1>=cards.length} onClick={()=>step(1)}>Next ›</button><button disabled={busy||mic.phase!=='idle'} onClick={()=>void start(index,{slow,english,continuous:false})}>Repeat story</button><button disabled={busy||mic.phase!=='idle'} aria-pressed={slow} onClick={changeSpeed}>{slow?'Slow ✓':'Slower'}</button><button disabled={busy} onClick={()=>{stop('Stopped.');void mic.cancel()}}>Stop</button></div>
- <label><input type="checkbox" checked={english} disabled={busy||mic.phase!=='idle'} onChange={changeEnglish}/> Spoken English meanings</label>
- {mic.available&&<div><button disabled={locked||playing} onClick={()=>void voiceCommand()}>Voice command · parked only</button><small> Local commands work between stories while paused. Continuous listening is not enabled. </small>{mic.phase!=='idle'&&<button onClick={()=>void mic.cancel()}>Cancel microphone</button>}</div>}
- <details><summary>Key words and optional comprehension (stationary)</summary>{present.words.map((w,i)=><div className="lab-skill" key={i}><strong lang="zh-Hans">{w.hanzi}</strong> · {w.pinyin} · {w.english}</div>)}
+ {present?.kind==='searched'&&present.citation&&<section className="lab-card radio-current"><small className="lab-kicker">{playing?'LISTENING':'CURRENT STORY'} · {index+1} OF {cards.length}</small><h2>{present.title}</h2>
+ <p className="radio-source-link"><a href={present.citation.url} target="_blank" rel="noopener noreferrer">{present.citation.title}</a> · {present.reportedDate??'Date not stated'} · AI summary</p>
+ <div className="lab-radio-controls"><button disabled={busy||mic.phase!=='idle'||index===0} onClick={()=>step(-1)}>‹ Previous</button><button className="lab-primary" disabled={busy||mic.phase!=='idle'} onClick={()=>playing?stop():playSaved()}>{playing?'Pause':'▶ Play'}</button><button disabled={busy||mic.phase!=='idle'||index+1>=cards.length} onClick={()=>step(1)}>Next ›</button><button disabled={busy||mic.phase!=='idle'} onClick={()=>void start(index,{slow,english,continuous:false})}>Repeat</button><button disabled={busy||mic.phase!=='idle'} aria-pressed={slow} onClick={changeSpeed}>{slow?'Slow ✓':'Slower'}</button><button disabled={busy||mic.phase!=='idle'} aria-pressed={english} onClick={changeEnglish}>{english?'English ✓':'Chinese only'}</button><button disabled={busy} onClick={()=>{stop('Stopped.');void mic.cancel()}}>Stop</button></div>
+ <details><summary>Read Chinese, pinyin and English</summary><p className="lab-hanzi" lang="zh-Hans">{present.hanzi}</p><p className="lab-pinyin" lang="zh-Latn-pinyin">{present.pinyin}</p><p>{present.english}</p>
+ {present.words.map((w,i)=><p key={i}><strong lang="zh-Hans">{w.hanzi}</strong> · {w.pinyin} · {w.english}</p>)}
  {!!present.question&&<><p>{present.question}</p><button disabled={playing} onClick={()=>setShowAnswer(v=>!v)}>{showAnswer?'Hide answer':'Reveal answer'}</button>{showAnswer&&<p>{present.answer}</p>}</>}
- {present.mission&&<div><h4>Real-life mission</h4><p>{present.mission}</p><button disabled={locked||prefs.completed.includes(present.id)} onClick={()=>updatePrefs(markMission(prefs,present.id))}>{prefs.completed.includes(present.id)?'Practised ✓':'Mark practised'}</button><p><small>Self-rated practice, not a proficiency score.</small></p></div>}
- </details></>}
- <p><small>Audio uses local Kokoro or an installed offline voice. Screen-lock/background playback depends on your phone; this preview pauses when hidden.</small></p>
- </section>
- <section className="lab-card"><details><summary>Choose topics and interests</summary><label>Story topic <select value={topic} disabled={locked} onChange={e=>choose(e.target.value as RadioTopic)}>{radioTopics.map(([id,label])=><option key={id} value={id}>{label}</option>)}</select></label>
- <div className="lab-actions"><button disabled={locked} onClick={()=>localPlaylist(topic)}>Offline practice samples</button><button disabled={locked} onClick={()=>choose(pickRadioTopic(prefs))}>Surprise me from interests</button></div>
- <details><summary>My local interests and settings</summary><p>Only selections made by this learner are saved. No profile name, other learners or personal history are sent to ChatGPT.</p><div className="lab-radio-topics">{radioTopics.map(([id,label])=><label key={id}><input type="checkbox" disabled={locked} checked={prefs.topics.includes(id)} onChange={()=>toggle(id)}/> {label}</label>)}</div>
- <label>Language level <select value={prefs.level} disabled={locked} onChange={e=>updatePrefs({...prefs,level:e.target.value as RadioPrefs['level']})}>{['Beginner','Elementary','Intermediate','Advanced'].map(x=><option key={x}>{x}</option>)}</select></label>
- <label>Custom topic (optional, no private details) <input maxLength={160} value={prefs.custom} disabled={locked} onChange={e=>updatePrefs({...prefs,custom:e.target.value})}/></label>
- <label>Owned miniature model names (optional) <textarea maxLength={300} value={prefs.roster} disabled={locked} onChange={e=>updatePrefs({...prefs,roster:e.target.value})}/></label><p><small>Only the selected custom topic or model list (for army ideas) is sent when you explicitly prepare a playlist. Army ideas are suggestions, not a legality or points check.</small></p>
- </details></details>
- </section>
- <section className="lab-card"><details onToggle={e=>{if(e.currentTarget.open)onOnlineOpen?.()}}><summary>Online setup · source search (optional)</summary><p>Connect once, choose interests/level and confirm credit protection. Each Add new stories press sends one request which may use hosted search and plan allowance. No automatic retries or paid fallback.</p>{connectionSetup}
- {!radioModelEligible({verified,models,manualSol})?<p>Offline Radio is ready now; no sign-in needed. To add real sourced stories, select Instant or explicitly choose eligible Sol Low if offered.</p>:<>
- {models[0]==='gpt-6.2-sol'&&<p>Using GPT-6.2 Sol · Low by your choice. This uses shared plan allowance, not unlimited Instant.</p>}
- <p>Confirm only after checking ChatGPT Settings → Usage: this app's limit is below 100% and app credit use is off.</p><button disabled={locked||protectedCredits} onClick={()=>setProtectedCredits(true)}>{protectedCredits?'Account allowance confirmed ✓':'Confirm account allowance'}</button>
- <p>Pressing Add new stories consents to sending your selected topic, level and optional relevant custom topic/model roster for this request.</p>
+ </details></section>}
+ {cards.length>0&&<section className="lab-card"><h3>Saved stories · {cards.length}</h3><div className="radio-queue">{cards.map((c,i)=>c.kind==='searched'&&c.citation&&<div className="radio-queue-row" key={c.id}><button disabled={busy||mic.phase!=='idle'} aria-current={index===i} onClick={()=>{progress(i);void start(i)}}><strong>{i+1}. {c.title}</strong><small>{c.reportedDate??'Date not stated'} · Sourced</small></button><button disabled={locked} onClick={()=>removeStory(c.id)} aria-label={'Delete '+c.title}>Delete</button></div>)}</div></section>}
+ <section className="lab-card"><details open={setupOpen} onToggle={e=>{setSetupOpen(e.currentTarget.open);if(e.currentTarget.open)onOnlineOpen?.()}}><summary>Account & preferences</summary>{connectionSetup}
+ {!radioModelEligible({verified,models,manualSol})?<p>Connect once and choose an eligible model. Tap a topic again after setup.</p>:<>
+ {models[0]==='gpt-6.2-sol'&&<small>Sol Low uses shared plan allowance.</small>}
+ <p>Confirm only after checking ChatGPT Settings → Usage: this app's limit is below 100% and app credit use is off.</p><button disabled={locked||protectedCredits} onClick={()=>{setProtectedCredits(true);setSetupOpen(false);setStatus('Account allowance confirmed. Tap Generate my radio to search real stories.')}}>{protectedCredits?'Account allowance confirmed ✓':'Confirm account allowance'}</button>
  </>}
- <p>Saved stories are local. Delete a selected story only when you choose.</p>
- {saved.cards.map(c=><p key={c.id}>{c.title} <button disabled={locked} onClick={()=>removeStory(c.id)}>Delete</button></p>)}
- <p><small>Requests initiated this session: {requests}. {usage?'Last response tokens: '+usage.totalTokens+'.':'No verified token count for the last request.'} This is not a monetary cost estimate; hosted search may consume plan usage.</small></p></details>
+ <label>Language level <select value={prefs.level} disabled={locked} onChange={e=>updatePrefs({...prefs,level:e.target.value as RadioPrefs['level']})}>{['Beginner','Elementary','Intermediate','Advanced'].map(x=><option key={x}>{x}</option>)}</select></label>
+ <div className="radio-topic-chips">{radioTopics.map(([id,label])=><button key={id} aria-pressed={prefs.topics.includes(id)} disabled={locked} onClick={()=>toggle(id)}>{label}</button>)}</div>
+ <label>Custom topic <input maxLength={160} value={prefs.custom} disabled={locked} onChange={e=>updatePrefs({...prefs,custom:e.target.value})}/></label>
+ <label>Owned miniature model names (optional) <textarea maxLength={300} value={prefs.roster} disabled={locked} onChange={e=>updatePrefs({...prefs,roster:e.target.value})}/></label>
+ <small>Requests initiated this session: {requests}. {usage?'Last response tokens: '+usage.totalTokens+'.':'No verified token count.'} Hosted search may consume plan allowance.</small></details>
+ <details><summary>Sound and voice controls</summary><button disabled={locked} onClick={testVoice}>Sound check · Test Mandarin voice</button>
+ {mic.available&&cards.length>0&&<div><button disabled={locked||playing} onClick={()=>void voiceCommand()}>Voice command · parked only</button>{mic.phase!=='idle'&&<button onClick={()=>void mic.cancel()}>Cancel microphone</button>}</div>}
+ <p>Set up while stationary. Check media volume and Bluetooth if silent. Local audio pauses when hidden. Do not interact with the phone while driving.</p><small>Audio segments completed: {spoken}; this cannot confirm audible output.</small></details>
+ {audioError&&<p role="alert">Voice failed. Open Sound and voice controls.</p>}
  </section>
  </section>
 }

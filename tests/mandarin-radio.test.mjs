@@ -88,7 +88,7 @@ test('app exposes Radio with independent guarded connection, cancels playback wh
  assert.match(lab,/\['radio','Radio'/);assert.match(lab,/mode==='radio'\?<PlanSignIn radio/)
  assert.match(sign,/radio&&<MandarinRadio/);assert.match(sign,/!radio&&\(kokoroAvailable/)
  assert.match(ui,/document.addEventListener\('visibilitychange',hidden\)/);assert.match(ui,/player.stop\(\)/)
- assert.match(ui,/searchRadioPlaylist/);assert.match(ui,/Search-cited story/)
+ assert.match(ui,/searchRadioPlaylist/);assert.match(ui,/SOURCE ONLY/);assert.doesNotMatch(ui,/offlineRadio|AI-generated hypothetical practice|Offline practice samples/)
 })
 
 test('Sol Low is an explicit manual choice, not a fallback; one request after independent credit and playlist consent',async()=>{
@@ -103,8 +103,8 @@ test('Radio distinguishes eligible Sol Low from unavailable model, offline alway
  const sign=readFileSync(new URL('../src/mandarin-plan-sign-in.tsx',import.meta.url),'utf8')
  const ui=readFileSync(new URL('../src/mandarin-radio-ui.tsx',import.meta.url),'utf8')
  assert.match(sign,/radio&&<MandarinRadio/);assert.match(sign,/solAvailable\?/);assert.doesNotMatch(sign,/solAvailable&&!radio/)
- assert.match(sign,/setRadioSolOptIn\(false\)/);assert.match(sign,/Offline Radio is ready above/)
- assert.match(ui,/Offline Radio is ready now; no sign-in needed/);assert.match(ui,/app credit use is off/)
+ assert.match(sign,/setRadioSolOptIn\(false\)/);assert.match(sign,/Saved sourced Radio stories can be replayed offline/)
+ assert.match(ui,/No sourced stories yet/);assert.match(ui,/app credit use is off/)
 })
 
 test('native Radio adapter speaks Mandarin before checking English and skips unavailable English without stopping',async()=>{
@@ -127,7 +127,7 @@ test('native Radio adapter checks local fallback once, no replay after failed sp
 test('one-tap offline setup and local diagnostic visible before optional online controls',()=>{
  const ui=readFileSync(new URL('../src/mandarin-radio-ui.tsx',import.meta.url),'utf8')
  const sign=readFileSync(new URL('../src/mandarin-plan-sign-in.tsx',import.meta.url),'utf8')
- assert.ok(ui.indexOf('Play Radio')<ui.indexOf('Online setup · source search (optional)'))
+ assert.ok(ui.indexOf('Generate my radio')<ui.indexOf('Account & preferences'))
  assert.match(ui,/Test Mandarin voice/);assert.match(ui,/Audio segments completed/);assert.match(ui,/createRadioSpeaker/)
  assert.match(sign,/connectionSetup=\{connection\}/);assert.match(sign,/radioOnlineRequested/)
 })
@@ -161,4 +161,28 @@ test('source queue append dedupes; versioned backup preserves sources independen
  assert.equal(appendRadioQueue(q,cards).cards.length,1);assert.ok(validRadioQueue(q))
  const storage=new MemoryStorage();storage.setItem(radioQueueKey('p-one'),JSON.stringify(q));assert.equal(readRadioQueue(storage.getItem(radioQueueKey('p-two'))).cards.length,0)
  const raw=createProgressBackup(storage);assert.ok(raw.includes('example.org'));const restored=new MemoryStorage();restoreProgressBackup(raw,restored);assert.deepEqual(readRadioQueue(restored.getItem(radioQueueKey('p-one'))),q)
+})
+
+test('Source-only player never manufactures starter content and topics directly request a source',()=>{
+ const ui=readFileSync(new URL('../src/mandarin-radio-ui.tsx',import.meta.url),'utf8')
+ assert.match(ui,/const cards=saved.cards/);assert.doesNotMatch(ui,/offlineRadio|setCards\(|AI-generated hypothetical practice/)
+ assert.match(ui,/onClick=\{\(\)=>void generate\(id\)\}/);assert.match(ui,/onClick=\{\(\)=>void generate\('mix'\)\}/)
+ assert.match(ui,/if\(!eligible\)/);assert.match(ui,/No search sent/)
+ assert.match(ui,/if\(!send\|\|busyRef.current/);assert.match(ui,/Read Chinese, pinyin and English/)
+})
+test('real queue retained from mixed legacy data; hypothetical content hidden, original preserved on write',async()=>{
+ const {parseSearchRadio,readRadioQueue,saveSourceQueue,radioQueueKey}=await import('../src/mandarin-radio.ts')
+ const cited={text:JSON.stringify({cards:[{...JSON.parse(response).cards[0],sourceUrl:'https://example.org/article',reportedDate:'2026-01-01'}]}),citations:[{url:'https://example.org/article',title:'Example'}]}
+ const real=parseSearchRadio(cited)[0];const mixed=JSON.stringify({version:1,cards:[{...real,id:'old-fiction',kind:'hobby'},real]})
+ const storage=new MemoryStorage();const key=radioQueueKey('p-one');storage.setItem(key,mixed)
+ const queue=readRadioQueue(storage.getItem(key));assert.deepEqual(queue.cards,[real]);assert.equal(storage.getItem(key),mixed)
+ saveSourceQueue(storage,'p-one',queue);assert.equal(storage.getItem(key+':legacy-hidden'),mixed)
+ assert.deepEqual(readRadioQueue(null).cards,[])
+})
+test('Generate my radio uses actual selected interests or general news mix with one request',async()=>{
+ const {prepareSearchRadio,searchRadioPlaylist}=await import('../src/mandarin-radio.ts')
+ const req=prepareSearchRadio(gate,{topic:'mix',topics:['football','painting'],level:'Beginner'})
+ assert.deepEqual(JSON.parse(req.input[0].content).topics,['football','painting']);assert.match(req.instructions,/Premier League/);assert.match(req.instructions,/painting techniques/)
+ const defaults=prepareSearchRadio(gate,{topic:'mix',level:'Beginner'});assert.deepEqual(JSON.parse(defaults.input[0].content).topics,['irish','world','football'])
+ let calls=0;await assert.rejects(searchRadioPlaylist(gate,{topic:'mix',level:'Beginner'},async()=>{calls++;return {text:'{"cards":[]}',citations:[]}}));assert.equal(calls,1)
 })
