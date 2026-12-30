@@ -139,12 +139,13 @@ export function MandarinRadio({profile,revision=[],verified=false,models=[],manu
  }
  const locked=playing||busy||mic.phase!=='idle'
  return <section className="lab-radio">
- <div className="lab-card lab-radio-hero"><small className="lab-kicker">LISTEN AT YOUR PACE</small><h2>Mandarin Radio</h2><p>Listen now. No account needed for offline stories. Set up while stationary; do not interact with the phone while driving.</p>
+ <div className="lab-card lab-radio-hero"><small className="lab-kicker">LISTEN AT YOUR PACE · SIMPLE PLAYER PREVIEW</small><h2>Mandarin Radio</h2><p>Listen now. No account needed for offline stories. Set up while stationary; do not interact with the phone while driving.</p>
  <button className="lab-primary" disabled={busy||mic.phase!=='idle'} onClick={()=>playing?stop():playOffline()}>{playing?'⏸ Pause radio':'▶ Play offline story'}</button>
- <p><small>Audio segments completed: {spoken}</small></p>
+ <button disabled={locked} onClick={testVoice}>Sound check · Test Mandarin voice</button>
+ <p><small>Audio segments completed by the player: {spoken}. This cannot confirm phone sound output.</small></p>
  <div className="lab-radio-now" role="status">{status}</div>
  {audioError&&<p role="alert">Voice could not play. Try the local Mandarin test below.</p>}
- <details open={audioError||undefined}><summary>Can’t hear anything?</summary><p>Turn up media volume, check Bluetooth/headphone output, keep the app in the foreground. This test needs no account and speaks Mandarin only.</p><button disabled={locked} onClick={testVoice}>Test Mandarin voice</button></details>
+ <details open={audioError||undefined}><summary>Can’t hear anything?</summary><p>Turn up media volume, check Bluetooth/headphone output, keep the app in the foreground. This test needs no account and speaks Mandarin only.</p><p>Use Sound check above to hear 你好.</p></details>
  </div>
  <section className="lab-card"><h3>{playing?'Listening':'Current story'} · {index+1} of {cards.length}</h3>
  {present&&<><span className="lab-radio-tag">{present.kind==='source'?'Learner-supplied source · unverified':present.kind==='hobby'?'AI-generated hypothetical practice':'Offline practice · not current news'}</span><h2>{present.title}</h2>
