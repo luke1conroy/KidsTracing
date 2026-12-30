@@ -149,7 +149,7 @@ export function MandarinRadio({profile,revision=[],verified=false,models=[],manu
  <button className="lab-primary" disabled={busy||mic.phase!=='idle'} onClick={()=>playing?stop():playOffline()}>{playing?'⏸ Pause radio':'▶ Play Radio'}</button>
  <button disabled={locked} onClick={testVoice}>Sound check · Test Mandarin voice</button>
  <p><strong>{saved.cards.length} saved stories</strong> · {radioTopics.find(([id])=>id===topic)?.[1]} · {prefs.level}</p>
- {radioModelEligible({verified,models,manualSol})&&protectedCredits&&<button className="lab-primary" disabled={locked||blocked} onClick={()=>void generate()}>Add new stories</button>}
+ {radioModelEligible({verified,models,manualSol})&&protectedCredits&&<><button className="lab-primary" disabled={locked||blocked} onClick={()=>void generate()}>Add new stories</button><small>Uses your plan allowance.</small></>}
  <p><small>Audio segments completed by the player: {spoken}. This cannot confirm phone sound output.</small></p>
  <div className="lab-radio-now" role="status">{status}</div>
  {audioError&&<p role="alert">Voice could not play. Try the local Mandarin test below.</p>}
@@ -180,7 +180,7 @@ export function MandarinRadio({profile,revision=[],verified=false,models=[],manu
  <section className="lab-card"><details onToggle={e=>{if(e.currentTarget.open)onOnlineOpen?.()}}><summary>Online setup · source search (optional)</summary><p>Connect once, choose interests/level and confirm credit protection. Each Add new stories press sends one request which may use hosted search and plan allowance. No automatic retries or paid fallback.</p>{connectionSetup}
  {!radioModelEligible({verified,models,manualSol})?<p>Offline Radio is ready now; no sign-in needed. To add real sourced stories, select Instant or explicitly choose eligible Sol Low if offered.</p>:<>
  {models[0]==='gpt-6.2-sol'&&<p>Using GPT-6.2 Sol · Low by your choice. This uses shared plan allowance, not unlimited Instant.</p>}
- <label><input type="checkbox" checked={protectedCredits} disabled={locked} onChange={e=>setProtectedCredits(e.target.checked)}/> I checked ChatGPT Settings → Usage: this app's limit is below 100% and app credit use is off.</label>
+ <p>Confirm only after checking ChatGPT Settings → Usage: this app's limit is below 100% and app credit use is off.</p><button disabled={locked||protectedCredits} onClick={()=>setProtectedCredits(true)}>{protectedCredits?'Account allowance confirmed ✓':'Confirm account allowance'}</button>
  <p>Pressing Add new stories consents to sending your selected topic, level and optional relevant custom topic/model roster for this request.</p>
  </>}
  <p>Saved stories are local. Delete a selected story only when you choose.</p>
