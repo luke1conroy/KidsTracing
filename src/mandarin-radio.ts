@@ -209,3 +209,12 @@ export function appendRadioQueue(q:RadioQueue,newCards:RadioCard[]):RadioQueue{
  if(q.cards.length+fresh.length>RADIO_QUEUE_MAX)throw Error('Saved Radio is full. Delete selected stories before adding more.')
  return {version:1,cards:[...q.cards,...fresh]}
 }
+
+/** Native background result handoff; deterministic IDs make resume/ack retry idempotent. */
+export type RadioJobStatus={phase:'idle'|'other'|'running'|'failed'|'completed';id?:string;code?:string;reply?:SearchReply}
+export type RadioJobPort={start:(request:string)=>Promise<{id:string}>;status:()=>Promise<RadioJobStatus>;ack:(id:string)=>Promise<void>;cancel:(id:string)=>Promise<void>}
+export function mergeRadioJob(queue:RadioQueue,job:RadioJobStatus,now=new Date()):RadioQueue{
+ if(job.phase!=='completed'||!job.reply||!job.id||! /^[0-9a-f-]{36}$/.test(job.id))throw Error('Invalid background Radio result.')
+ const cards=parseSearchRadio(job.reply,now).map((c,i)=>({...c,id:'radio-'+job.id+'-'+i}))
+ return appendRadioQueue(queue,cards)
+}

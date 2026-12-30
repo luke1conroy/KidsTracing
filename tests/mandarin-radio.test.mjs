@@ -88,7 +88,7 @@ test('app exposes Radio with independent guarded connection, cancels playback wh
  assert.match(lab,/\['radio','Radio'/);assert.match(lab,/mode==='radio'\?<PlanSignIn radio/)
  assert.match(sign,/radio&&<MandarinRadio/);assert.match(sign,/!radio&&\(kokoroAvailable/)
  assert.match(ui,/document.addEventListener\('visibilitychange',hidden\)/);assert.match(ui,/player.stop\(\)/)
- assert.match(ui,/searchRadioPlaylist/);assert.match(ui,/SOURCE ONLY/);assert.doesNotMatch(ui,/offlineRadio|AI-generated hypothetical practice|Offline practice samples/)
+ assert.match(ui,/prepareSearchRadio/);assert.match(ui,/jobs.start/);assert.match(ui,/SOURCE ONLY/);assert.doesNotMatch(ui,/offlineRadio|AI-generated hypothetical practice|Offline practice samples/)
 })
 
 test('Sol Low is an explicit manual choice, not a fallback; one request after independent credit and playlist consent',async()=>{
@@ -168,7 +168,7 @@ test('Source-only player never manufactures starter content and topics directly 
  assert.match(ui,/const cards=saved.cards/);assert.doesNotMatch(ui,/offlineRadio|setCards\(|AI-generated hypothetical practice/)
  assert.match(ui,/onClick=\{\(\)=>void generate\(id\)\}/);assert.match(ui,/onClick=\{\(\)=>void generate\('mix'\)\}/)
  assert.match(ui,/if\(!eligible\)/);assert.match(ui,/No search sent/)
- assert.match(ui,/if\(!send\|\|busyRef.current/);assert.match(ui,/Read Chinese, pinyin and English/)
+ assert.match(ui,/if\(!jobs\|\|busyRef.current/);assert.match(ui,/Read Chinese, pinyin and English/)
 })
 test('real queue retained from mixed legacy data; hypothetical content hidden, original preserved on write',async()=>{
  const {parseSearchRadio,readRadioQueue,saveSourceQueue,radioQueueKey}=await import('../src/mandarin-radio.ts')
@@ -185,4 +185,28 @@ test('Generate my radio uses actual selected interests or general news mix with 
  assert.deepEqual(JSON.parse(req.input[0].content).topics,['football','painting']);assert.match(req.instructions,/Premier League/);assert.match(req.instructions,/painting techniques/)
  const defaults=prepareSearchRadio(gate,{topic:'mix',level:'Beginner'});assert.deepEqual(JSON.parse(defaults.input[0].content).topics,['irish','world','football'])
  let calls=0;await assert.rejects(searchRadioPlaylist(gate,{topic:'mix',level:'Beginner'},async()=>{calls++;return {text:'{"cards":[]}',citations:[]}}));assert.equal(calls,1)
+})
+
+test('background handoff merges once even if acknowledgement fails and resumes with same native job',async()=>{
+ const {parseSearchRadio,mergeRadioJob}=await import('../src/mandarin-radio.ts')
+ const cited={text:JSON.stringify({cards:[{...JSON.parse(response).cards[0],sourceUrl:'https://example.org/article',reportedDate:'2026-01-01'}]}),citations:[{url:'https://example.org/article',title:'Example'}]}
+ const existing={version:1,cards:parseSearchRadio({...cited,text:cited.text.replace('A match','Original story')})}
+ const job={phase:'completed',id:'12345678-1234-1234-1234-123456789abc',reply:cited}
+ const saved=mergeRadioJob(existing,job);assert.equal(saved.cards.length,2)
+ const again=mergeRadioJob(saved,job);assert.deepEqual(again,saved)
+ assert.throws(()=>mergeRadioJob(existing,{...job,phase:'failed'}));assert.equal(existing.cards.length,1)
+ assert.throws(()=>mergeRadioJob(existing,{...job,reply:{...cited,citations:[]}}))
+})
+test('native Radio foreground job is user-initiated, one request, bounded, and queue saved before ack',()=>{
+ const ui=readFileSync(new URL('../src/mandarin-radio-ui.tsx',import.meta.url),'utf8')
+ const service=readFileSync(new URL('../scripts/android-plan-auth/android/RadioBackgroundService.java',import.meta.url),'utf8')
+ const plugin=readFileSync(new URL('../scripts/android-plan-auth/android/MandarinPlanAuthPlugin.java',import.meta.url),'utf8')
+ const installer=readFileSync(new URL('../scripts/install-android-plan-auth.py',import.meta.url),'utf8')
+ assert.match(ui,/jobs.start\(JSON.stringify\(request\)\)/);assert.match(ui,/saveSourceQueue\(localStorage,profile,next\)/)
+ assert.ok(ui.indexOf('saveSourceQueue(localStorage,profile,next)')<ui.lastIndexOf('port.ack(job.id)'))
+ assert.match(ui,/if\(document.hidden\)\{if\(playingRef.current\)/);assert.match(ui,/setInterval\(resume,1200\)/)
+ assert.match(service,/START_NOT_STICKY/);assert.match(service,/FOREGROUND_SERVICE_TYPE_DATA_SYNC/);assert.match(service,/wake.acquire\(LIMIT_MS\)/);assert.match(service,/wake.release\(\)/)
+ assert.match(service,/current.transport.radioSearch\(/);assert.equal((service.match(/\.radioSearch\(/g)||[]).length,1)
+ assert.match(service,/TUTOR_RADIO_INTERRUPTED/);assert.match(service,/job.transport.cancel\(\)/);assert.match(plugin,/hasWindowFocus\(\)/)
+ assert.match(installer,/android:exported="false"/);assert.match(installer,/android:foregroundServiceType="dataSync"/)
 })

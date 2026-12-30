@@ -82,6 +82,28 @@ public final class MandarinPlanAuthPlugin extends Plugin {
             });
         }catch(Exception e){call.reject("Verified connection and eligible tutor model required","TUTOR_CONSENT_OR_SESSION");}
     }
+    @PluginMethod public void startRadioJob(PluginCall call){
+        if(!Boolean.TRUE.equals(call.getBoolean("consent"))||!Boolean.TRUE.equals(call.getBoolean("creditsProtected"))){call.reject("Explicit reply consent and credit acknowledgement required","TUTOR_CONSENT_OR_SESSION");return;}
+        getActivity().runOnUiThread(()->{
+            try{
+                if(controller==null||!getActivity().hasWindowFocus())throw new IllegalStateException();
+                String id=controller.startRadio(call.getString("profile"),call.getString("request"),true,true);
+                JSObject result=new JSObject();result.put("id",id);call.resolve(result);
+            }catch(Exception e){call.reject("Could not start background Radio. Return to the app and check for a pending bulletin.","TUTOR_RADIO_START_BLOCKED");}
+        });
+    }
+    @PluginMethod public void radioJob(PluginCall call){
+        try{call.resolve(new JSObject(RadioBackgroundService.status(getContext(),call.getString("profile")).toString()));}
+        catch(Exception e){call.reject("Radio status unavailable","TUTOR_RADIO_STORE");}
+    }
+    @PluginMethod public void ackRadioJob(PluginCall call){
+        try{RadioBackgroundService.ack(getContext(),call.getString("profile"),call.getString("id"));call.resolve();}
+        catch(Exception e){call.reject("Could not acknowledge saved Radio result","TUTOR_RADIO_STORE");}
+    }
+    @PluginMethod public void cancelRadioJob(PluginCall call){
+        try{RadioBackgroundService.cancel(getContext(),call.getString("profile"),call.getString("id"));call.resolve();}
+        catch(Exception e){call.reject("Could not cancel this Radio job","TUTOR_RADIO_STORE");}
+    }
     @PluginMethod public void cancel(PluginCall call){
         if(controller!=null)controller.cancel();
         call.resolve(state());

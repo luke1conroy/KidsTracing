@@ -110,7 +110,7 @@ final class PlanSignInController implements AutoCloseable {
     synchronized String detail(){return detail;}
     synchronized boolean hasRegistration(){return retryClientId!=null;}
     synchronized void discover(ModelsObserver observer)throws IOException{
-        if(closed||discovering||responding||!"verified".equals(status()))throw new IOException("Sign in first");
+        if(closed||discovering||responding||RadioBackgroundService.running(context)||!"verified".equals(status()))throw new IOException("Sign in first");
         final long ticket=generation;
         final PlanTokenValidation.Session current=session;
         discovering=true;availableModels=java.util.Set.of();solAvailable=false;
@@ -125,14 +125,14 @@ final class PlanSignInController implements AutoCloseable {
         });
     }
     synchronized void selectSol(boolean consent)throws IOException{
-        if(closed||discovering||responding||!consent||!"verified".equals(status())||!solAvailable||
+        if(closed||discovering||responding||RadioBackgroundService.running(context)||!consent||!"verified".equals(status())||!solAvailable||
            (!availableModels.isEmpty()&&!availableModels.equals(java.util.Set.of(PlanInferenceHttp.SOL))))
             throw new IOException("Explicit Sol selection and verified catalogue required");
         availableModels=java.util.Set.of(PlanInferenceHttp.SOL);
     }
     synchronized void respond(String raw, boolean consent, boolean creditsProtected, ReplyObserver observer)throws IOException{respond(raw,consent,creditsProtected,false,observer);}
     synchronized void respond(String raw, boolean consent, boolean creditsProtected,boolean search, ReplyObserver observer)throws IOException{
-        if(closed||discovering||responding||!consent||!creditsProtected||!"verified".equals(status())||availableModels.isEmpty())throw new IOException("Verified session, eligible model selection and credit acknowledgement required");
+        if(closed||discovering||responding||RadioBackgroundService.running(context)||!consent||!creditsProtected||!"verified".equals(status())||availableModels.isEmpty())throw new IOException("Verified session, eligible model selection and credit acknowledgement required");
         final long ticket=generation;
         final PlanTokenValidation.Session current=session;
         final java.util.Set<String> models=availableModels;
@@ -148,10 +148,15 @@ final class PlanSignInController implements AutoCloseable {
             }
         });
     }
-    synchronized void cancel(){
+    synchronized String startRadio(String profile,String raw,boolean consent,boolean creditsProtected)throws IOException{
+        if(closed||discovering||responding||!consent||!creditsProtected||!"verified".equals(status())||availableModels.isEmpty())throw new IOException("Verified session and explicit credit acknowledgement required");
+        return RadioBackgroundService.start(context,profile,raw,session,availableModels);
+    }
+    synchronized void cancel(){RadioBackgroundService.cancelAll(context);cancelSession();}
+    private synchronized void cancelSession(){
         generation++;session=null;pendingExchange=null;exchanging=false;availableModels=java.util.Set.of();solAvailable=false;failed=false;detail="IDLE";
         if(listener!=null){try{listener.close();}catch(IOException ignored){}listener=null;}
     }
     synchronized void clearRegistration(){cancel();retryClientId=null;expectedSubject=null;}
-    @Override public synchronized void close(){closed=true;cancel();worker.shutdownNow();}
+    @Override public synchronized void close(){closed=true;cancelSession();worker.shutdownNow();}
 }

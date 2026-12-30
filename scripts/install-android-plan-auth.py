@@ -28,3 +28,15 @@ dependencies {
 """
 if "// Mandarin plan authentication dependencies" not in s:
     gradle.write_text(s + block)
+
+# Bounded, user-initiated network fetch; never registered for boot/restart.
+manifest = Path("android/app/src/main/AndroidManifest.xml")
+s = manifest.read_text()
+permissions = ["android.permission.FOREGROUND_SERVICE", "android.permission.FOREGROUND_SERVICE_DATA_SYNC", "android.permission.WAKE_LOCK", "android.permission.POST_NOTIFICATIONS"]
+for permission in permissions:
+    if permission not in s:
+        s = s.replace("<application", f'<uses-permission android:name="{permission}" />\n    <application', 1)
+service = '<service android:name="mandarin.auth.RadioBackgroundService" android:exported="false" android:foregroundServiceType="dataSync" android:stopWithTask="false" />'
+if "mandarin.auth.RadioBackgroundService" not in s:
+    s = s.replace("</application>", service + "\n    </application>", 1)
+manifest.write_text(s)

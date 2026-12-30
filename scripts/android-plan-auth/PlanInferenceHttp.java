@@ -18,6 +18,9 @@ final class PlanInferenceHttp {
       .enable(JsonParser.Feature.STRICT_DUPLICATE_DETECTION)
       .enable(DeserializationFeature.FAIL_ON_TRAILING_TOKENS);
     private final PlanTokenHttp.Connector connector;
+    private volatile HttpsURLConnection activeConnection;
+    private volatile boolean cancelled;
+    void cancel(){cancelled=true;HttpsURLConnection c=activeConnection;if(c!=null)try{c.disconnect();}catch(RuntimeException ignored){}}
     private Usage lastUsage;
     private List<Citation> lastCitations=List.of();
     static final class Citation { final String url,title; Citation(String url,String title){this.url=url;this.title=title;} }
@@ -302,7 +305,9 @@ final class PlanInferenceHttp {
     }
     private String request(String address,String token,String body)throws IOException{return request(address,token,body,false);}
     private String request(String address,String token,String body,boolean search)throws IOException{
-        HttpsURLConnection c=connector.open(new URL(address));
+        if(cancelled)throw new PlanAuthFailure("TUTOR_CANCELLED");
+        HttpsURLConnection c=connector.open(new URL(address));activeConnection=c;
+        if(cancelled){c.disconnect();activeConnection=null;throw new PlanAuthFailure("TUTOR_CANCELLED");}
         long deadline=System.nanoTime()+TimeUnit.SECONDS.toNanos(120);
         try{
             c.setInstanceFollowRedirects(false);c.setUseCaches(false);
@@ -349,6 +354,6 @@ final class PlanInferenceHttp {
                 return reply.text;
             }
         }catch(IOException e){throw new PlanAuthFailure(safeCode(e));}
-        finally{c.disconnect();}
+        finally{activeConnection=null;c.disconnect();}
     }
 }

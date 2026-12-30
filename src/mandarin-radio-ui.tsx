@@ -1,6 +1,6 @@
 import {useEffect,useRef,useState,type ReactNode} from 'react'
 import {Capacitor} from '@capacitor/core'
-import {radioTopics,type RadioTopic,type RadioCard,type RadioWord,type RadioPrefs,type RadioCitation,type RadioSegment,radioModelEligible,radioPrefsKey,readRadioPrefs,saveRadioPrefs,searchRadioPlaylist,readRadioQueue,radioQueueKey,saveSourceQueue,appendRadioQueue,RADIO_QUEUE_MAX,RadioPlayback} from './mandarin-radio'
+import {radioTopics,type RadioTopic,type RadioCard,type RadioWord,type RadioPrefs,type RadioJobPort,type RadioJobStatus,type RadioSegment,radioModelEligible,radioPrefsKey,readRadioPrefs,saveRadioPrefs,prepareSearchRadio,mergeRadioJob,readRadioQueue,radioQueueKey,saveSourceQueue,appendRadioQueue,RADIO_QUEUE_MAX,RadioPlayback} from './mandarin-radio'
 import {kokoroAvailable,checkKokoro,speakKokoro} from './mandarin-kokoro'
 import {checkTutorVoice,checkEnglishHelp,speakTutorText,speakEnglishHelp,stopTutorVoice} from './mandarin-tutor-audio'
 import {speakLine} from './mandarin-voice'
@@ -9,11 +9,12 @@ import {tutorFailure} from './mandarin-instant-session'
 import {useLocalMandarinSpeech} from './mandarin-local-speech'
 import {type TokenUsage} from './mandarin-lesson-checkpoint'
 
-export function MandarinRadio({profile,verified=false,models=[],manualSol=false,send,connectionSetup,onOnlineOpen}:{profile:string;revision?:RadioWord[];verified?:boolean;models?:string[];manualSol?:boolean;connectionSetup?:ReactNode;onOnlineOpen?:()=>void;send?:(request:string)=>Promise<{text:string;usage?:TokenUsage;citations?:RadioCitation[]}>}){
+export function MandarinRadio({profile,verified=false,models=[],manualSol=false,jobs,connectionSetup,onOnlineOpen}:{profile:string;revision?:RadioWord[];verified?:boolean;models?:string[];manualSol?:boolean;connectionSetup?:ReactNode;onOnlineOpen?:()=>void;jobs?:RadioJobPort}){
  const [prefs,setPrefs]=useState<RadioPrefs>(()=>{try{return readRadioPrefs(localStorage.getItem(radioPrefsKey(profile)))}catch{return readRadioPrefs(null)}})
  const [topic,setTopic]=useState<RadioTopic>(()=>prefs.topics[0]??'football')
  const [saved,setSaved]=useState(()=>{try{return readRadioQueue(localStorage.getItem(radioQueueKey(profile)))}catch{return readRadioQueue(null)}})
  const cards=saved.cards
+ const savedRef=useRef(saved);savedRef.current=saved
  const [index,setIndex]=useState(0),idx=useRef(0)
  const [slow,setSlow]=useState(false),[english,setEnglish]=useState(true)
  const [playing,setPlaying]=useState(false),playingRef=useRef(false)
@@ -22,6 +23,8 @@ export function MandarinRadio({profile,verified=false,models=[],manualSol=false,
  const [audioError,setAudioError]=useState(false),[spoken,setSpoken]=useState(0)
  const [protectedCredits,setProtectedCredits]=useState(false)
  const [busy,setBusy]=useState(false),busyRef=useRef(false)
+ const [jobId,setJobId]=useState<string|undefined>(),[jobPhase,setJobPhase]=useState<RadioJobStatus['phase']>('idle')
+ const starting=useRef(false),polling=useRef(false),failedSave=useRef<string|undefined>(undefined),jobsRef=useRef(jobs);jobsRef.current=jobs
  const [showAnswer,setShowAnswer]=useState(false)
  const [usage,setUsage]=useState<TokenUsage|undefined>(),[requests,setRequests]=useState(0)
  const [blocked,setBlocked]=useState(false)
@@ -29,7 +32,7 @@ export function MandarinRadio({profile,verified=false,models=[],manualSol=false,
  const mic=useLocalMandarinSpeech()
  const testAbort=useRef<AbortController|null>(null)
  const present=cards[index]
- const eligible=radioModelEligible({verified,models,manualSol})&&protectedCredits&&!!send
+ const eligible=radioModelEligible({verified,models,manualSol})&&protectedCredits&&!!jobs
  function progress(i:number){idx.current=i;setIndex(i);setShowAnswer(false)}
  function updatePrefs(next:RadioPrefs){
   setPrefs(next)
@@ -41,7 +44,7 @@ export function MandarinRadio({profile,verified=false,models=[],manualSol=false,
  }
  useEffect(()=>{
   active.current=true
-  const hidden=()=>{if(document.hidden){stop('Paused when app left the foreground.');void mic.cancel()}}
+  const hidden=()=>{if(document.hidden){if(playingRef.current)stop('Audio paused when app left the foreground.');void mic.cancel()}}
   document.addEventListener('visibilitychange',hidden)
   return()=>{active.current=false;serial.current++;player.stop();testAbort.current?.abort();void mic.cancel();void stopTutorVoice();document.removeEventListener('visibilitychange',hidden)}
  },[])
@@ -115,42 +118,87 @@ export function MandarinRadio({profile,verified=false,models=[],manualSol=false,
   else if(['stop','pause','停止','暂停'].includes(command))stop('Stopped.')
   else setStatus('Command not recognised. Use the controls while stationary.')
  }
+ async function pollRadio(){
+  const port=jobsRef.current
+  if(!port||!active.current||document.hidden||polling.current||starting.current)return
+  polling.current=true
+  try{
+   const job=await port.status()
+   if(!active.current)return
+   setJobPhase(job.phase);setJobId(job.id)
+   if(job.phase==='idle'){busyRef.current=false;setBusy(false);return}
+   if(job.phase==='other'){busyRef.current=true;setBusy(true);setStatus('A bulletin belongs to another learner. Switch to that learner to collect it.');return}
+   if(job.phase==='running'){busyRef.current=true;setBusy(true);setStatus('Generating your requested sourced bulletin. You can switch apps or lock your phone.');return}
+   if(!job.id)return
+   if(job.phase==='failed'){
+    busyRef.current=false;setBusy(false)
+    const f=tutorFailure({code:job.code});setBlocked(f.blocked);setStatus('No stories added. Existing stories unchanged. '+f.message)
+    await port.ack(job.id);setJobId(undefined);setJobPhase('idle');return
+   }
+   if(job.phase==='completed'){
+    busyRef.current=false;setBusy(false)
+    if(failedSave.current===job.id)return
+    let next
+    try{next=mergeRadioJob(savedRef.current,job)}
+    catch(e){
+     if(e instanceof Error&&e.message.includes('full')){failedSave.current=job.id;setStatus('A completed bulletin is saved safely. Delete a selected old story then tap Collect saved bulletin.');return}
+     setStatus('No valid sourced stories returned. Existing stories unchanged.');await port.ack(job.id);return
+    }
+    const prior=savedRef.current
+    try{saveSourceQueue(localStorage,profile,next)}
+    catch{failedSave.current=job.id;setStatus('Bulletin ready but local queue save failed. Tap Collect saved bulletin to retry saving (no AI request).');return}
+    savedRef.current=next;setSaved(next)
+    const previousId=prior.cards[idx.current]?.id,nextIndex=next.cards.findIndex(c=>c.id===previousId)
+    progress(nextIndex>=0?nextIndex:0)
+    const usage=job.reply?.usage as TokenUsage|undefined
+    if(usage&&Number.isSafeInteger(usage.inputTokens)&&Number.isSafeInteger(usage.outputTokens)&&Number.isSafeInteger(usage.totalTokens)&&usage.totalTokens===usage.inputTokens+usage.outputTokens)setUsage(usage)
+    setStatus((next.cards.length-prior.cards.length)+' new sourced stories added. '+next.cards.length+' saved. Tap a title or Play.')
+    try{await port.ack(job.id);setJobId(undefined);setJobPhase('idle')}catch{failedSave.current=job.id;setStatus('Stories saved. Tap Collect saved bulletin to finish acknowledgement (no AI request).')}
+   }
+  }catch{if(active.current)setStatus('Could not read the background bulletin status. Existing stories unchanged.')}
+  finally{polling.current=false}
+ }
+ useEffect(()=>{
+  if(!jobs)return
+  const resume=()=>{if(!document.hidden)void pollRadio()}
+  const timer=window.setInterval(resume,1200)
+  document.addEventListener('visibilitychange',resume);resume()
+  return()=>{window.clearInterval(timer);document.removeEventListener('visibilitychange',resume)}
+ },[profile,!!jobs])
  async function generate(selected:RadioTopic|'mix'){
   if(selected!=='mix')setTopic(selected)
   if(!eligible){setSetupOpen(true);onOnlineOpen?.();setStatus('Connect your account and confirm allowance. Then tap Generate again. No search sent.');return}
-  if(!send||busyRef.current||blocked||playingRef.current||mic.phase!=='idle')return
-  if(saved.cards.length>=RADIO_QUEUE_MAX){setStatus('Saved Radio is full. Delete selected stories before adding more.');return}
+  if(!jobs||busyRef.current||starting.current||blocked||playingRef.current||mic.phase!=='idle'||document.hidden||jobPhase!=='idle')return
+  if(savedRef.current.cards.length>=RADIO_QUEUE_MAX){setStatus('Saved Radio is full. Delete selected stories before adding more.');return}
   if(selected==='custom'&&!prefs.custom.trim()){setStatus('Enter a custom topic in settings first.');return}
-  busyRef.current=true;setBusy(true);setStatus('Searching actual sources for '+(selected==='mix'?'your interests':radioTopics.find(([id])=>id===selected)?.[1])+'…');setUsage(undefined)
-  const ticket=++serial.current
+  starting.current=true;busyRef.current=true;setBusy(true);setStatus('Starting your requested bulletin…');setUsage(undefined)
   try{
-   const result=await searchRadioPlaylist({verified,models,manualSol,creditsProtected:protectedCredits,consent:true},{topic:selected,topics:selected==='mix'?prefs.topics.filter(t=>t!=='custom'||!!prefs.custom.trim()):undefined,level:prefs.level,custom:prefs.custom,roster:prefs.roster},async body=>{setRequests(n=>n+1);return send(body)})
-   if(active.current&&ticket===serial.current&&!document.hidden){
-    const next=appendRadioQueue(saved,result.cards)
-    saveSourceQueue(localStorage,profile,next);setSaved(next)
-    const previousId=cards[idx.current]?.id
-    const nextIndex=next.cards.findIndex(c=>c.id===previousId)
-    progress(nextIndex>=0?nextIndex:0)
-    const u=result.usage as TokenUsage|undefined
-    if(u&&Number.isSafeInteger(u.inputTokens)&&Number.isSafeInteger(u.outputTokens)&&Number.isSafeInteger(u.totalTokens)&&u.inputTokens>=0&&u.outputTokens>=0&&u.totalTokens===u.inputTokens+u.outputTokens)setUsage(u)
-    setStatus((result.cards.length<3?'Only '+result.cards.length+' sourced stories returned. ':'')+(next.cards.length-saved.cards.length)+' new sourced stories added. '+next.cards.length+' saved. Tap a title or Play.')
-   }
-  }catch(e){if(active.current&&ticket===serial.current){const f=tutorFailure(e);setStatus('No stories added. Existing stories are unchanged. '+(e instanceof Error&&e.message&&!('code' in e)?e.message:f.message));setBlocked(f.blocked)}}
-  finally{busyRef.current=false;if(active.current)setBusy(false)}
+   const request=prepareSearchRadio({verified,models,manualSol,creditsProtected:protectedCredits,consent:true},{topic:selected,topics:selected==='mix'?prefs.topics.filter(t=>t!=='custom'||!!prefs.custom.trim()):undefined,level:prefs.level,custom:prefs.custom,roster:prefs.roster})
+   const result=await jobs.start(JSON.stringify(request));setJobId(result.id);setJobPhase('running');setRequests(n=>n+1)
+   setStatus('Generating in background. You can switch apps or lock your phone; return to collect the saved stories.')
+  }catch(e){setStatus('Could not start background Radio. No automatic retry. '+tutorFailure(e).message);busyRef.current=false;setBusy(false)}
+  finally{starting.current=false;void pollRadio()}
+ }
+ async function cancelGeneration(){
+  if(!jobs||!jobId||jobPhase!=='running')return
+  try{await jobs.cancel(jobId);setStatus('Cancellation requested. Usage already consumed may still count.');await pollRadio()}
+  catch{setStatus('Could not cancel; use the Android notification or return to check status.')}
  }
  function removeStory(id:string){
   if(playingRef.current||busyRef.current)return
   const next={version:1 as const,cards:saved.cards.filter(c=>c.id!==id)}
-  try{localStorage.setItem(radioQueueKey(profile),JSON.stringify(next));setSaved(next);if(cards.some(c=>c.id===id)){progress(Math.max(0,Math.min(idx.current,next.cards.length-1)))}setStatus('Selected saved story deleted.')}
+  try{localStorage.setItem(radioQueueKey(profile),JSON.stringify(next));savedRef.current=next;setSaved(next);if(cards.some(c=>c.id===id)){progress(Math.max(0,Math.min(idx.current,next.cards.length-1)))}setStatus('Selected saved story deleted.')}
   catch{setStatus('Could not delete the story; queue unchanged.')}
  }
  const locked=playing||busy||mic.phase!=='idle'
  return <section className="lab-radio radio-source-only">
- <div className="lab-card lab-radio-hero"><small className="lab-kicker">SOURCE ONLY · RADIO V2.2 · SEARCH EVIDENCE</small><h2>Mandarin Radio</h2>
+ <div className="lab-card lab-radio-hero"><small className="lab-kicker">SOURCE ONLY · RADIO V2.3 · BACKGROUND BULLETIN</small><h2>Mandarin Radio</h2>
  <p><strong>{cards.length} saved real {cards.length===1?'story':'stories'}</strong> · {prefs.level}</p>
- <button className="lab-primary" disabled={locked||blocked} onClick={()=>void generate('mix')}>{busy?'Searching actual sources…':'＋ Generate my radio'}</button>
+ <button className="lab-primary" disabled={locked||blocked||jobPhase!=='idle'} onClick={()=>void generate('mix')}>{busy?'Searching actual sources…':'＋ Generate my radio'}</button>
+ {jobPhase==='running'&&<button onClick={()=>void cancelGeneration()}>Cancel generation</button>}
+ {jobPhase==='completed'&&<button onClick={()=>{failedSave.current=undefined;void pollRadio()}}>Collect saved bulletin</button>}
  <small>{prefs.topics.length?'Mix of your saved interests':'General news mix · Irish, world and Premier League'}</small>
- <details><summary>Or search one topic</summary><div className="radio-topic-chips">{radioTopics.map(([id,label])=><button key={id} disabled={locked||blocked} aria-pressed={topic===id} onClick={()=>void generate(id)}>{id==='football'?'Premier League':id==='world'?'World News':id==='irish'?'Irish News':id==='local'?'Limerick':id==='painting'?'40K Painting':id==='armies'?'40K Armies':label}</button>)}</div></details>
+ <details><summary>Or search one topic</summary><div className="radio-topic-chips">{radioTopics.map(([id,label])=><button key={id} disabled={locked||blocked||jobPhase!=='idle'} aria-pressed={topic===id} onClick={()=>void generate(id)}>{id==='football'?'Premier League':id==='world'?'World News':id==='irish'?'Irish News':id==='local'?'Limerick':id==='painting'?'40K Painting':id==='armies'?'40K Armies':label}</button>)}</div></details>
  <small>Each Generate or topic tap searches once using your plan allowance. No imaginary stories.</small>
  <div className="lab-radio-now" role="status">{status}</div>
  {!cards.length&&<p>No sourced stories yet. Generate my radio or tap a topic. Saved stories can be replayed offline.</p>}
@@ -175,7 +223,7 @@ export function MandarinRadio({profile,verified=false,models=[],manualSol=false,
  <small>Requests initiated this session: {requests}. {usage?'Last response tokens: '+usage.totalTokens+'.':'No verified token count.'} Hosted search may consume plan allowance.</small></details>
  <details><summary>Sound and voice controls</summary><button disabled={locked} onClick={testVoice}>Sound check · Test Mandarin voice</button>
  {mic.available&&cards.length>0&&<div><button disabled={locked||playing} onClick={()=>void voiceCommand()}>Voice command · parked only</button>{mic.phase!=='idle'&&<button onClick={()=>void mic.cancel()}>Cancel microphone</button>}</div>}
- <p>Set up while stationary. Check media volume and Bluetooth if silent. Local audio pauses when hidden. Do not interact with the phone while driving.</p><small>Audio segments completed: {spoken}; this cannot confirm audible output.</small></details>
+ <p>Set up while stationary. Check media volume and Bluetooth if silent. Generation can continue in background after starting; audio and microphone pause when hidden. Android may interrupt a bulletin if the app is force-stopped or the device restricts background work. Do not interact with the phone while driving.</p><small>Audio segments completed: {spoken}; this cannot confirm audible output.</small></details>
  {audioError&&<p role="alert">Voice failed. Open Sound and voice controls.</p>}
  </section>
  </section>
