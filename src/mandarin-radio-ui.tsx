@@ -1,6 +1,6 @@
 import {useEffect,useRef,useState} from 'react'
 import {Capacitor} from '@capacitor/core'
-import {radioTopics,type RadioTopic,type RadioCard,type RadioWord,type RadioPrefs,type NewsSource,type RadioSegment,radioPrefsKey,readRadioPrefs,saveRadioPrefs,pickRadioTopic,offlineRadio,validateNewsSource,makeRadioPlaylist,markMission,RadioPlayback} from './mandarin-radio'
+import {radioTopics,type RadioTopic,type RadioCard,type RadioWord,type RadioPrefs,type NewsSource,type RadioSegment,radioModelEligible,radioPrefsKey,readRadioPrefs,saveRadioPrefs,pickRadioTopic,offlineRadio,validateNewsSource,makeRadioPlaylist,markMission,RadioPlayback} from './mandarin-radio'
 import {kokoroAvailable,checkKokoro,speakKokoro} from './mandarin-kokoro'
 import {checkTutorVoice,checkEnglishHelp,speakTutorText,speakEnglishHelp,stopTutorVoice} from './mandarin-tutor-audio'
 import {speakLine} from './mandarin-voice'
@@ -8,7 +8,7 @@ import {tutorFailure} from './mandarin-instant-session'
 import {useLocalMandarinSpeech} from './mandarin-local-speech'
 import {type TokenUsage} from './mandarin-lesson-checkpoint'
 
-export function MandarinRadio({profile,revision=[],verified=false,models=[],send}:{profile:string;revision?:RadioWord[];verified?:boolean;models?:string[];send?:(request:string)=>Promise<{text:string;usage?:TokenUsage}>}){
+export function MandarinRadio({profile,revision=[],verified=false,models=[],manualSol=false,send}:{profile:string;revision?:RadioWord[];verified?:boolean;models?:string[];manualSol?:boolean;send?:(request:string)=>Promise<{text:string;usage?:TokenUsage}>}){
  const [prefs,setPrefs]=useState<RadioPrefs>(()=>{try{return readRadioPrefs(localStorage.getItem(radioPrefsKey(profile)))}catch{return readRadioPrefs(null)}})
  const [topic,setTopic]=useState<RadioTopic>(()=>prefs.topics[0]??'life')
  const [cards,setCards]=useState<RadioCard[]>(()=>offlineRadio(topic,revision))
@@ -41,7 +41,7 @@ export function MandarinRadio({profile,revision=[],verified=false,models=[],send
   document.addEventListener('visibilitychange',hidden)
   return()=>{active.current=false;serial.current++;player.stop();void mic.cancel();void stopTutorVoice();document.removeEventListener('visibilitychange',hidden)}
  },[])
- useEffect(()=>{setConsent(false);setProtectedCredits(false);setBlocked(false)},[verified,models.join('|')])
+ useEffect(()=>{setConsent(false);setProtectedCredits(false);setBlocked(false)},[verified,models.join('|'),manualSol])
  function localPlaylist(next:RadioTopic){
   stop('Local sample loaded. This is language practice, not a news report.');setCards(offlineRadio(next,revision));progress(0)
  }
@@ -115,7 +115,7 @@ export function MandarinRadio({profile,revision=[],verified=false,models=[],send
   else setStatus('Command not recognised. Use the controls while stationary.')
  }
  async function generate(){
-  if(!verified||!models.length||models[0]==='gpt-6.2-sol'||!send||!consent||!protectedCredits||busyRef.current||blocked||playingRef.current||mic.phase!=='idle')return
+  if(!radioModelEligible({verified,models,manualSol})||!send||!consent||!protectedCredits||busyRef.current||blocked||playingRef.current||mic.phase!=='idle')return
   let source:NewsSource|undefined
   try{if(news)source=validateNewsSource({date:sourceDate,url:sourceUrl,facts:sourceFacts})}
   catch(e){setStatus((e as Error).message);return}
@@ -124,7 +124,7 @@ export function MandarinRadio({profile,revision=[],verified=false,models=[],send
   busyRef.current=true;setBusy(true);setStatus('Preparing your playlist using one eligible text request…');setUsage(undefined)
   const ticket=++serial.current
   try{
-   const result=await makeRadioPlaylist({verified,models,creditsProtected:protectedCredits,consent},{topic,level:prefs.level,custom:topic==='custom'?prefs.custom:undefined,roster:topic==='armies'?prefs.roster:undefined,source},async body=>{setRequests(n=>n+1);return send(body)})
+   const result=await makeRadioPlaylist({verified,models,manualSol,creditsProtected:protectedCredits,consent},{topic,level:prefs.level,custom:topic==='custom'?prefs.custom:undefined,roster:topic==='armies'?prefs.roster:undefined,source},async body=>{setRequests(n=>n+1);return send(body)})
    if(active.current&&ticket===serial.current&&!document.hidden){
     setCards(result.cards);progress(0)
     const u=result.usage as TokenUsage|undefined
@@ -164,8 +164,9 @@ export function MandarinRadio({profile,revision=[],verified=false,models=[],send
  <section className="lab-card"><h3>Prepare a new playlist</h3><p>One bounded, consented text request, no separate paid API or automatic retry. Playback is local.</p>
  <label><input type="checkbox" checked={news} disabled={locked} onChange={e=>{setNews(e.target.checked);setConsent(false)}}/> Real news or a real match recap from my own dated source</label>
  {news&&<div><p>There is no automatic headline feed in this preview. Paste your own short factual summary from a dated source. No article scraping, automatic browsing or invented news.</p><label>Date <input type="date" disabled={locked} value={sourceDate} onChange={e=>{setSourceDate(e.target.value);setConsent(false)}}/></label><label>Plain HTTPS source link <input type="url" maxLength={300} disabled={locked} value={sourceUrl} onChange={e=>{setSourceUrl(e.target.value);setConsent(false)}}/></label><label>Up to 280 characters of your own summary <textarea maxLength={280} value={sourceFacts} disabled={locked} onChange={e=>{setSourceFacts(e.target.value);setConsent(false)}}/></label></div>}
- {!verified||!models.length?<p>Connect an eligible ChatGPT account below to prepare new stories. Offline samples still work.</p>:models[0]==='gpt-6.2-sol'?<p>Instant is not available. Radio does not use a different model.</p>:<>
- <label><input type="checkbox" checked={protectedCredits} disabled={locked} onChange={e=>setProtectedCredits(e.target.checked)}/> I confirmed my ChatGPT plan settings protect this app from purchased-credit usage.</label>
+ {!radioModelEligible({verified,models,manualSol})?<p>Offline Radio is ready now; no sign-in needed. To prepare new stories, check model availability below and use Instant or explicitly choose eligible Sol Low if offered.</p>:<>
+ {models[0]==='gpt-6.2-sol'&&<p>Using GPT-6.2 Sol · Low by your choice. This uses shared plan allowance, not unlimited Instant.</p>}
+ <label><input type="checkbox" checked={protectedCredits} disabled={locked} onChange={e=>setProtectedCredits(e.target.checked)}/> I checked ChatGPT Settings → Usage: this app's limit is below 100% and app credit use is off.</label>
  <label><input type="checkbox" checked={consent} disabled={locked} onChange={e=>setConsent(e.target.checked)}/> Send selected topic, level, optional model names or my short news facts to my ChatGPT account for this one playlist. Source link stays local.</label>
  <button className="lab-primary" disabled={locked||!consent||!protectedCredits||blocked||!send} onClick={()=>void generate()}>{busy?'Preparing…':'Prepare one playlist'}</button>
  </>}

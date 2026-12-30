@@ -11,6 +11,9 @@ public final class PlanInferenceHttpTest {
         PlanInferenceHttp.Catalogue catalogue=PlanInferenceHttp.catalogue("{\"models\":[{\"slug\":\"chat-latest\",\"display_name\":\"Chat Latest\",\"visibility\":\"list\"},{\"slug\":\"gpt-6.2-sol\",\"display_name\":\"GPT-6.2 Sol\",\"visibility\":\"list\"},{\"slug\":\"gpt-instant\",\"display_name\":\"GPT\",\"visibility\":\"list\"},{\"slug\":\"gpt-instant-pro\",\"display_name\":\"Instant Pro\",\"visibility\":\"list\"}]}");
         check(catalogue.instant.equals(Set.of("chat-latest","gpt-instant")));
         check(catalogue.visible.size()==4&&!catalogue.instant.contains("gpt-6.2-sol"));
+        // Account catalogue observed by learner: Astra and Sol, not Instant; never infer alias availability.
+        PlanInferenceHttp.Catalogue displayed=PlanInferenceHttp.catalogue("{\"models\":[{\"slug\":\"gpt-6.3-astra\",\"display_name\":\"GPT-6.3-Astra\",\"visibility\":\"list\"},{\"slug\":\"gpt-6.2-astra\",\"display_name\":\"GPT-6.2-Astra\",\"visibility\":\"list\"},{\"slug\":\"gpt-6.2-sol\",\"display_name\":\"GPT-6.2-Sol\",\"visibility\":\"list\"}]}");
+        check(displayed.instant.isEmpty()&&displayed.visible.containsKey(PlanInferenceHttp.SOL));
         check(PlanInferenceHttp.instantModels("{\"models\":[{\"slug\":\"chat-latest\",\"display_name\":\"Chat Latest\",\"visibility\":\"hidden\"}]}").isEmpty());
         String solRequest="{\"model\":\"gpt-6.2-sol\",\"instructions\":\"lesson\",\"input\":[{\"role\":\"user\",\"content\":\"hello\"}],\"reasoning\":{\"effort\":\"high\"},\"service_tier\":\"priority\",\"max_output_tokens\":512,\"tools\":[{}]}";
         var body=PlanInferenceHttp.requestBody(solRequest,Set.of(PlanInferenceHttp.SOL));

@@ -1,7 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import {readFileSync} from 'node:fs'
-import {initialRadioPrefs,validateRadioPrefs,readRadioPrefs,saveRadioPrefs,pickRadioTopic,markMission,radioPrefsKey,validateNewsSource,parseRadioPlaylist,prepareRadioRequest,makeRadioPlaylist,offlineRadio,radioSegments,RadioPlayback} from '../src/mandarin-radio.ts'
+import {initialRadioPrefs,validateRadioPrefs,readRadioPrefs,saveRadioPrefs,pickRadioTopic,markMission,radioPrefsKey,validateNewsSource,parseRadioPlaylist,prepareRadioRequest,radioModelEligible,makeRadioPlaylist,offlineRadio,radioSegments,RadioPlayback} from '../src/mandarin-radio.ts'
 import {createProgressBackup,restoreProgressBackup} from '../src/mandarin-progress-backup.ts'
 const gate={verified:true,models:['chat-latest'],creditsProtected:true,consent:true}
 const sources={date:'2026-01-01',url:'https://example.org/news/story',facts:'The learner says a team played a match. No score was given.'}
@@ -29,10 +29,10 @@ test('date and plain public HTTPS reference required; invalid and future news re
  for(const source of [{...sources,date:'2027-01-01'},{...sources,date:'2026-02-31'},{...sources,url:'http://example.org'},{...sources,url:'https://a:b@example.org'},{...sources,url:'https://127.0.0.1/x'},{...sources,url:'https://example.org?a=token'},{...sources,facts:'a'.repeat(281)},{...sources,date:''}])
   assert.throws(()=>validateNewsSource(source,new Date('2026-01-02')))
 })
-test('network generation is one guarded Instant call; no calls on refusal, malformed source, or non-Instant',async()=>{
+test('network generation is one guarded Instant call; no calls on refusal, malformed source, or unselected/unsupported model',async()=>{
  let count=0
  const send=async body=>{count++;const parsed=JSON.parse(body);assert.equal(parsed.store,false);assert.equal(parsed.stream,true);assert.equal(parsed.model,'chat-latest');assert.ok(parsed.instructions.includes('untrusted lesson data'));assert.ok(!JSON.stringify(parsed).includes('example.org'));return{text:response,usage:{totalTokens:2}}}
- for(const f of [{...gate,consent:false},{...gate,creditsProtected:false},{...gate,verified:false},{...gate,models:[]},{...gate,models:['gpt-6.2-sol']}])
+ for(const f of [{...gate,consent:false},{...gate,creditsProtected:false},{...gate,verified:false},{...gate,models:[]},{...gate,models:['gpt-6.2-sol']},{...gate,models:['gpt-6.3-astra'],manualSol:true}])
   await assert.rejects(makeRadioPlaylist(f,{topic:'painting',level:'Beginner'},send))
  await assert.rejects(makeRadioPlaylist(gate,{topic:'world',level:'Beginner'},send))
  assert.equal(count,0)
@@ -89,4 +89,20 @@ test('app exposes Radio with independent guarded connection, cancels playback wh
  assert.match(sign,/radio&&<MandarinRadio/);assert.match(sign,/!radio&&\(kokoroAvailable/)
  assert.match(ui,/document.addEventListener\('visibilitychange',hidden\)/);assert.match(ui,/player.stop\(\)/)
  assert.match(ui,/No article scraping, automatic browsing or invented news/)
+})
+
+test('Sol Low is an explicit manual choice, not a fallback; one request after independent credit and playlist consent',async()=>{
+ const sol={...gate,models:['gpt-6.2-sol'],manualSol:true}
+ let calls=0
+ const send=async body=>{calls++;assert.equal(JSON.parse(body).model,'gpt-6.2-sol');return{text:response}}
+ for(const rejected of [{...sol,manualSol:false},{...sol,verified:false},{...sol,creditsProtected:false},{...sol,consent:false},{...sol,models:[]},{...sol,models:['gpt-6.2-sol','chat-latest']}])await assert.rejects(makeRadioPlaylist(rejected,{topic:'painting',level:'Beginner'},send))
+ assert.equal(calls,0);assert.equal(radioModelEligible(sol),true)
+ await makeRadioPlaylist(sol,{topic:'painting',level:'Beginner'},send);assert.equal(calls,1)
+})
+test('Radio distinguishes eligible Sol Low from unavailable model, offline always mounted',()=>{
+ const sign=readFileSync(new URL('../src/mandarin-plan-sign-in.tsx',import.meta.url),'utf8')
+ const ui=readFileSync(new URL('../src/mandarin-radio-ui.tsx',import.meta.url),'utf8')
+ assert.match(sign,/radio&&<MandarinRadio/);assert.match(sign,/solAvailable\?/);assert.doesNotMatch(sign,/solAvailable&&!radio/)
+ assert.match(sign,/setRadioSolOptIn\(false\)/);assert.match(sign,/Offline Radio is ready above/)
+ assert.match(ui,/Offline Radio is ready now; no sign-in needed/);assert.match(ui,/app credit use is off/)
 })

@@ -13,7 +13,7 @@ Based on the five-minute lesson and backup source at `a7da66ff48bb77a27fd4081ddc
 
 ## Preparing an updated playlist
 
-The source app uses the existing native ChatGPT plan-authorized text response bridge. Radio explicitly requires a discovered eligible Instant model, verified sign-in, user-confirmed purchased-credit protection and per-playlist consent. The previously explicit Sol Low alternative remains unchanged in the separate conversation experience but is not used by Radio. A radio request sends only chosen topic/level, selected custom topic or model list if relevant, or a short user-written news summary and date; it never sends the source URL, profile name, other learners, raw audio, OAuth credentials, complete article or unrelated progress. The local app makes one request with bounded JSON input/output, no automatic retry/fallback, no automatic refresh, no web/tool call, no extra inference during playback or comprehension. A failed/malformed/expired connection leaves offline material available. Transport token numbers are shown only if returned and validated; no euro-cost inference.
+The source app uses the existing native ChatGPT plan-authorized text response bridge. Radio requires verified sign-in, a discovered eligible Instant model (preferred) or an explicitly selected eligible GPT-6.2 Sol Low alternative, user-confirmed app limit below 100% and credits off, plus per-playlist consent. Sol Low uses shared plan allowance; it is not unlimited Instant. It never substitutes automatically and is reset on discovery or disconnect. No Astra/Terra/Luna fallback. The account model catalogue is authoritative; a familiar model in normal ChatGPT may not appear in the app's account-specific list. See [OpenAI model discovery](https://developers.openai.com/siwc/token-sharing-open-source/models-and-inference) and [usage controls](https://help.openai.com/en/articles/20001542-using-your-chatgpt-plan-in-other-apps-and-sites). Offline samples remain available without any model or account. A radio request sends only chosen topic/level, selected custom topic or model list if relevant, or a short user-written news summary and date; it never sends the source URL, profile name, other learners, raw audio, OAuth credentials, complete article or unrelated progress. The local app makes one request with bounded JSON input/output, no automatic retry/fallback, no automatic refresh, no web/tool call, no extra inference during playback or comprehension. A failed/malformed/expired connection leaves offline material available. Transport token numbers are shown only if returned and validated; no euro-cost inference.
 
 ### Real news is source-grounded, not automatically current
 
@@ -31,7 +31,7 @@ flowchart TD
  Radio --> Prefs[Per-learner local preferences]
  Prefs --> Backup[Versioned allowlisted backup]
  Radio --> Starter[Offline samples + missed curriculum words]
- Radio --> Guard{Explicit one-playlist consent + Instant + credit protection}
+ Radio --> Guard{Explicit consent + eligible Instant or manual Sol Low + credit protection}
  Guard --> Native[Existing guarded native text bridge]
  Native --> Text[Validated short playlist]
  Starter --> Player[Serial local player]

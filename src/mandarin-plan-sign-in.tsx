@@ -20,6 +20,7 @@ export function PlanSignIn({lesson,profile='default',onOffline,onLessonActive,on
  const [message,setMessage]=useState('')
  const [models,setModels]=useState<string[]|null>(null)
  const [solAvailable,setSolAvailable]=useState(false)
+ const [radioSolOptIn,setRadioSolOptIn]=useState(false)
  const [catalogue,setCatalogue]=useState<ModelLabel[]>([])
  useEffect(()=>{
   if(Capacitor.getPlatform()!=='android'||!Capacitor.isPluginAvailable('MandarinPlanAuth'))return
@@ -29,7 +30,7 @@ export function PlanSignIn({lesson,profile='default',onOffline,onLessonActive,on
   const timer=window.setInterval(refresh,1000)
   return()=>{active=false;window.clearInterval(timer)}
  },[])
- useEffect(()=>{if(status!=='verified'){setModels(null);setCatalogue([]);setSolAvailable(false)}},[status])
+ useEffect(()=>{if(status!=='verified'){setModels(null);setCatalogue([]);setSolAvailable(false);setRadioSolOptIn(false)}},[status])
  const setActive=useCallback((active:boolean)=>{setLessonActive(active);onLessonActive?.(active)},[onLessonActive])
  // Model catalogue discovery sends no lesson or inference request. Only after verified sign-in.
  useEffect(()=>{
@@ -40,14 +41,14 @@ export function PlanSignIn({lesson,profile='default',onOffline,onLessonActive,on
  },[status])
  if(!available&&!radio)return <div className="lab-skill"><p>In-app AI tutor requires the Android app. Offline speaking is available now.</p><button onClick={onOffline}>Start offline practice</button></div>
  async function discover(){
-  setBusy(true);setMessage('');setModels(null);setCatalogue([]);setSolAvailable(false)
+  setBusy(true);setMessage('');setModels(null);setCatalogue([]);setSolAvailable(false);setRadioSolOptIn(false)
   try{const result=await auth.discoverModels({consent:true});setModels(result.models);setCatalogue(result.catalogue??[]);setSolAvailable(result.solAvailable===true)}
   catch{setMessage('Could not discover eligible tutor models. Sign in again or continue offline.')}
   finally{setBusy(false)}
  }
  async function selectSol(){
   setBusy(true);setMessage('')
-  try{const result=await auth.selectSol({consent:true});setModels(result.models)}
+  try{const result=await auth.selectSol({consent:true});setModels(result.models);if(radio)setRadioSolOptIn(result.models.length===1&&result.models[0]==='gpt-6.2-sol')}
   catch{setMessage('Could not select Sol. Refresh the model list or practise offline.')}
   finally{setBusy(false)}
  }
@@ -83,7 +84,7 @@ export function PlanSignIn({lesson,profile='default',onOffline,onLessonActive,on
  }
  const failureMessage=detail==='TOKEN_CODE_EXPIRED'?'The sign-in code expired. Retry and return promptly.':detail==='TOKEN_DNS'?'The app could not resolve the OpenAI authentication host.':detail==='TOKEN_TLS'?'The secure connection failed. Check your device date/time and network.':detail.startsWith('TOKEN_')&&(/_TIMEOUT|_SOCKET|_UNREACHABLE|_IO|_EOF|_PROTOCOL/.test(detail))?'The app could not complete its secure network request. Try Wi-Fi or mobile data.':detail==='TOKEN_SCOPE'?'Your ChatGPT plan permission was not granted.':detail.startsWith('TOKEN_HTTP_')?'ChatGPT rejected the token exchange.':detail.startsWith('KEYS_')?'Could not retrieve OpenAI identity verification keys.':detail.startsWith('IDENTITY_')?'ChatGPT identity verification failed.':detail==='SESSION_EXPIRED'?'Your session expired.':detail==='CALLBACK_FAILED_OR_EXPIRED'?'Browser sign-in was not completed in time.':'Sign-in could not finish.'
  return <div className="lab-skill">
-  {radio&&<MandarinRadio profile={profile} revision={revision} verified={status==='verified'} models={status==='verified'?models??[]:[]} send={async request=>{if(status!=='verified'||!models?.length||models[0]==='gpt-6.2-sol')throw Error('Connect an eligible Instant model first.');return auth.respond({consent:true,creditsProtected:true,request})}}/>}
+  {radio&&<MandarinRadio profile={profile} revision={revision} verified={status==='verified'} models={status==='verified'?models??[]:[]} manualSol={radioSolOptIn} send={async request=>{if(status!=='verified'||!models?.length||(models[0]==='gpt-6.2-sol'&&!radioSolOptIn))throw Error('Connect Instant or explicitly select eligible Sol Low first.');return auth.respond({consent:true,creditsProtected:true,request})}}/>}
   {available&&<>
   {!lessonActive&&!models?.length&&<><h3>{status==='verified'?'ChatGPT connected':'Connect your ChatGPT account'}</h3>
   <p role="status">{status==='verified'?(models?.length?'Ready to set up your lesson.':'Account verified. Check available tutor models.'):status==='pending'?(detail==='EXCHANGING_TOKEN'?'Verifying your ChatGPT session…':detail==='CALLBACK_RECEIVED'?'Browser sign-in received. Tap Finish sign-in now.':'Complete the sign-in in your browser and return here.'):status==='failed'?failureMessage:'Not connected.'}</p></>}
@@ -94,7 +95,7 @@ export function PlanSignIn({lesson,profile='default',onOffline,onLessonActive,on
   {status==='disconnected'||status==='failed'?<><label><input type="checkbox" checked={consent} onChange={e=>setConsent(e.target.checked)}/> I want to test official ChatGPT account authorisation.</label><button disabled={!consent||busy} onClick={()=>void begin()}>{status==='failed'?'Retry ChatGPT sign-in':'Continue with ChatGPT'}</button></>:status==='pending'?<button disabled={busy} onClick={()=>void cancel()}>Cancel sign-in</button>:null}
   {status==='verified'&&!lessonActive&&<>
    {(!models||!models.length)&&<button className="lab-primary" disabled={busy} onClick={()=>void discover()}>{busy?'Checking…':'Check tutor availability'}</button>}
-   {models!==null&&!models.length&&<div className="lab-bubble"><strong>Instant is not available for this connection.</strong>{solAvailable&&!radio?<><p>GPT-6.2 Sol is available with low reasoning. It may use your plan allowance. Select it explicitly; no other model will be chosen automatically.</p><button className="lab-primary" disabled={busy} onClick={()=>void selectSol()}>Use GPT-6.2 Sol · Low</button></>:<p>No eligible alternative was found.</p>}<button onClick={onOffline}>Start offline speaking</button></div>}
+   {models!==null&&!models.length&&<div className="lab-bubble"><strong>Instant is not available for this connection.</strong>{solAvailable?<><p>GPT-6.2 Sol Low is available as an optional substitute. It may use your shared plan allowance. It is not Instant. Set this app's limit below 100% in ChatGPT Usage and keep purchased credits off before generating. No other model is chosen automatically.</p><button className="lab-primary" disabled={busy} onClick={()=>void selectSol()}>Use GPT-6.2 Sol · Low</button></>:<p>No eligible Instant or GPT-6.2 Sol Low model was found.</p>}{radio?<p>Offline Radio is ready above — choose a topic and press Play, even without an account.</p>:<button onClick={onOffline}>Start offline speaking</button>}</div>}
    <details><summary>Connection and model details</summary><p>Your session is held in memory and ends when the app closes.</p>
     <button disabled={busy} onClick={()=>void discover()}>Refresh model list</button>
     {catalogue.length>0&&<ul>{catalogue.map(m=><li key={m.slug}>{m.name} ({m.slug}){models?.includes(m.slug)?' · Selected':solAvailable&&m.slug==='gpt-6.2-sol'?' · Low reasoning option':' · Not selected'}</li>)}</ul>}
