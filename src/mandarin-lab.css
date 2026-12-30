@@ -49,7 +49,7 @@
 .mandarin-lab .lab-topbar small{font-size:10px;letter-spacing:.1em;color:var(--lab-muted);display:block}
 .mandarin-lab .lab-topbar h1{font-size:clamp(18px,5vw,25px);line-height:1.2}
 .mandarin-lab .lab-topbar button{font-size:14px;padding:8px 10px;min-height:48px}
-.mandarin-lab nav.lab-bottom-nav{position:fixed;z-index:20;bottom:0;left:50%;transform:translateX(-50%);width:100%;max-width:680px;display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:2px;overflow:visible;margin:0;padding:8px 6px calc(8px + env(safe-area-inset-bottom));background:#fff;border-top:1px solid #dce8e2;box-shadow:0 -4px 20px #17352f0d}
+.mandarin-lab nav.lab-bottom-nav{position:fixed;z-index:20;bottom:0;left:50%;transform:translateX(-50%);width:100%;max-width:680px;display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:2px;overflow:visible;margin:0;padding:8px 6px calc(8px + env(safe-area-inset-bottom));background:#fff;border-top:1px solid #dce8e2;box-shadow:0 -4px 20px #17352f0d}
 .mandarin-lab .lab-bottom-nav button{min-width:0;min-height:58px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;padding:5px 1px;border:0;border-radius:12px;background:transparent;color:var(--lab-muted);font-size:clamp(10px,3vw,13px);line-height:1.25;white-space:normal}
 .mandarin-lab .lab-bottom-nav button span:first-child{font-size:23px;line-height:1}
 .mandarin-lab .lab-bottom-nav button[aria-current=page]{background:#e2f1e9;color:#146c58;font-weight:750}
@@ -193,3 +193,17 @@
 
 /* Hands-free recognition feedback: readable marks, no extra controls during speech. */
 .lab-voice-practice{margin:12px 0;padding:12px;border:1px solid currentColor;border-radius:12px;text-align:left}.lab-voice-practice p{margin:5px 0}.lab-practice-score{display:block;font-size:1.35rem;margin:6px 0}.lab-word-marks{display:flex;flex-wrap:wrap;gap:6px;padding:0;list-style:none}.lab-word-marks li{display:flex;flex-direction:column;align-items:center;padding:6px 9px;border:1px solid currentColor;border-radius:8px}.lab-word-marks li small{font-size:.72rem}.lab-word-correct{color:#216e3c;background:#e8f7ea}.lab-word-missing,.lab-word-incorrect{color:#9e2525;background:#fff0eb}.lab-voice-language{display:flex;align-items:center;gap:8px;text-align:left;margin:12px 0}.lab-voice-practice progress{width:100%}
+
+/* Mandarin Radio remains a focused listening player with large stationary-use controls. */
+.mandarin-lab .lab-radio{display:grid;gap:12px;min-width:0}
+.mandarin-lab .lab-radio-hero{background:linear-gradient(140deg,#16483f,#245e50);color:#fff;border:0}
+.mandarin-lab .lab-radio-hero .lab-kicker{color:#c6e8d8}
+.mandarin-lab .lab-radio-now{padding:10px 12px;border-radius:12px;background:#ffffff20;line-height:1.4;margin-top:8px}
+.mandarin-lab .lab-radio .lab-card{min-width:0;margin:0}
+.mandarin-lab .lab-radio-tag{display:inline-block;background:#e4f2e9;color:#23584c;border-radius:8px;padding:4px 8px;font-size:.8rem;margin:5px 0}
+.mandarin-lab .lab-radio-controls{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin:12px 0}
+.mandarin-lab .lab-radio-controls button{min-width:0;min-height:48px;line-height:1.25;white-space:normal;padding:8px 4px;overflow-wrap:anywhere}
+.mandarin-lab .lab-radio-topics{display:grid;gap:8px;margin:10px 0}
+.mandarin-lab .lab-radio-topics label{margin:0;display:flex;align-items:flex-start;gap:9px}
+.mandarin-lab .lab-radio textarea{min-height:78px}
+.mandarin-lab .lab-radio p{overflow-wrap:anywhere}

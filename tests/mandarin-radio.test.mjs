@@ -1,0 +1,90 @@
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import {readFileSync} from 'node:fs'
+import {initialRadioPrefs,validateRadioPrefs,readRadioPrefs,saveRadioPrefs,pickRadioTopic,markMission,radioPrefsKey,validateNewsSource,parseRadioPlaylist,prepareRadioRequest,makeRadioPlaylist,offlineRadio,radioSegments,RadioPlayback} from '../src/mandarin-radio.ts'
+import {createProgressBackup,restoreProgressBackup} from '../src/mandarin-progress-backup.ts'
+const gate={verified:true,models:['chat-latest'],creditsProtected:true,consent:true}
+const sources={date:'2026-01-01',url:'https://example.org/news/story',facts:'The learner says a team played a match. No score was given.'}
+const response=JSON.stringify({cards:[{title:'A match',hanzi:'球队参加了比赛。',pinyin:'Qiúduì cānjiā le bǐsài.',english:'The team played a match.',words:[{hanzi:'球队',pinyin:'qiúduì',english:'team'}],question:'What is 球队?',answer:'Team'}]})
+class MemoryStorage{m=new Map();get length(){return this.m.size}key(i){return [...this.m.keys()][i]??null}getItem(k){return this.m.get(k)??null}setItem(k,v){this.m.set(k,v)}removeItem(k){this.m.delete(k)}}
+test('interest preferences opt in and are isolated by learner; backup validates exact allowlist',()=>{
+ const storage=new MemoryStorage(),a={...initialRadioPrefs(),topics:['painting','armies'],roster:'Model A; Model B',custom:'cafe'}
+ assert.deepEqual(initialRadioPrefs().topics,[])
+ assert.equal(pickRadioTopic(a,()=>0.8),'armies')
+ saveRadioPrefs(storage,'p-one',a)
+ assert.deepEqual(readRadioPrefs(storage.getItem(radioPrefsKey('p-two'))),initialRadioPrefs())
+ storage.setItem('mandarinlab:radio:transcript:p-one','secret audio')
+ const raw=createProgressBackup(storage)
+ assert.ok(raw.includes('Model A'));assert.ok(!raw.includes('secret audio'))
+ const restored=new MemoryStorage();restoreProgressBackup(raw,restored)
+ assert.deepEqual(readRadioPrefs(restored.getItem(radioPrefsKey('p-one'))),a)
+ assert.equal(validateRadioPrefs({...a,secret:'key'}),false)
+ assert.equal(validateRadioPrefs({...a,topics:['painting','painting']}),false)
+ assert.deepEqual(readRadioPrefs('bad'),initialRadioPrefs())
+ const completed=markMission(a,'offline-life')
+ assert.equal(markMission(completed,'offline-life'),completed)
+})
+test('date and plain public HTTPS reference required; invalid and future news rejected',()=>{
+ assert.equal(validateNewsSource(sources,new Date('2026-01-02')).date,'2026-01-01')
+ for(const source of [{...sources,date:'2027-01-01'},{...sources,date:'2026-02-31'},{...sources,url:'http://example.org'},{...sources,url:'https://a:b@example.org'},{...sources,url:'https://127.0.0.1/x'},{...sources,url:'https://example.org?a=token'},{...sources,facts:'a'.repeat(281)},{...sources,date:''}])
+  assert.throws(()=>validateNewsSource(source,new Date('2026-01-02')))
+})
+test('network generation is one guarded Instant call; no calls on refusal, malformed source, or non-Instant',async()=>{
+ let count=0
+ const send=async body=>{count++;const parsed=JSON.parse(body);assert.equal(parsed.store,false);assert.equal(parsed.stream,true);assert.equal(parsed.model,'chat-latest');assert.ok(parsed.instructions.includes('untrusted lesson data'));assert.ok(!JSON.stringify(parsed).includes('example.org'));return{text:response,usage:{totalTokens:2}}}
+ for(const f of [{...gate,consent:false},{...gate,creditsProtected:false},{...gate,verified:false},{...gate,models:[]},{...gate,models:['gpt-6.2-sol']}])
+  await assert.rejects(makeRadioPlaylist(f,{topic:'painting',level:'Beginner'},send))
+ await assert.rejects(makeRadioPlaylist(gate,{topic:'world',level:'Beginner'},send))
+ assert.equal(count,0)
+ const r=await makeRadioPlaylist(gate,{topic:'football',level:'Beginner',source:sources},send)
+ assert.equal(count,1);assert.equal(r.cards[0].kind,'source');assert.deepEqual(r.cards[0].source,sources)
+ const h=await makeRadioPlaylist(gate,{topic:'painting',level:'Beginner'},send)
+ assert.equal(count,2);assert.equal(h.cards[0].kind,'hobby');assert.equal(h.cards[0].source,undefined)
+ let failures=0;await assert.rejects(makeRadioPlaylist(gate,{topic:'painting',level:'Beginner'},async()=>{failures++;throw Error('failed')}));assert.equal(failures,1)
+})
+test('only chosen topic/custom/roster sent; bounded output and source records are app-owned',()=>{
+ const roster='owned model name',custom='private other topic'
+ let r=prepareRadioRequest(gate,{topic:'painting',level:'Beginner',roster,custom})
+ assert.ok(!JSON.stringify(r).includes(roster));assert.ok(!JSON.stringify(r).includes(custom))
+ r=prepareRadioRequest(gate,{topic:'armies',level:'Beginner',roster})
+ assert.ok(JSON.stringify(r).includes(roster));assert.ok(r.instructions.includes('hypothetical'))
+ const x=JSON.parse(response);x.cards[0].source={url:'https://fake.example'}
+ const parsed=parseRadioPlaylist(JSON.stringify(x),sources)
+ assert.equal(parsed[0].source.url,sources.url)
+ x.cards[0].hanzi='English only';assert.throws(()=>parseRadioPlaylist(JSON.stringify(x)))
+ assert.throws(()=>parseRadioPlaylist(JSON.stringify({cards:[...JSON.parse(response).cards,...JSON.parse(response).cards]}),sources))
+ assert.throws(()=>parseRadioPlaylist('x'.repeat(10001)))
+})
+test('offline stories and review, local segments and missions require no network',()=>{
+ const c=offlineRadio('life');assert.equal(c.length,3);assert.ok(c[0].mission)
+ assert.ok(offlineRadio('irish').every(x=>x.kind==='offline'&&!x.source))
+ assert.equal(offlineRadio('review',[{hanzi:'模型',pinyin:'móxíng',english:'model'}])[0].hanzi,'模型。')
+ const p=radioSegments(c[0],true,false)
+ assert.ok(p.every(s=>s.language==='zh'&&s.slow))
+ assert.ok(radioSegments(c[0],false,true).some(s=>s.language==='en'))
+})
+test('cancel, skip and replay serialize local playback and never play stale segments',async()=>{
+ const p=new RadioPlayback(),cards=offlineRadio('life')
+ const spoken=[],indices=[]
+ let began;const ready=new Promise(r=>began=r)
+ const speaker=(s,signal)=>{spoken.push(s.text);began();return new Promise(resolve=>{if(signal.aborted)resolve();else signal.addEventListener('abort',resolve,{once:true})})}
+ const first=p.play(cards,0,{slow:false,english:true,continuous:true},speaker,i=>indices.push(i))
+ await ready
+ const second=p.play(cards,1,{slow:true,english:false,continuous:false},async s=>{spoken.push(s.text);assert.equal(s.slow,true)},i=>indices.push(i))
+ await Promise.all([first,second])
+ assert.deepEqual(indices,[0,1]);assert.equal(spoken[0],cards[0].hanzi);assert.equal(spoken[1],cards[1].hanzi)
+ assert.ok(!spoken.includes(cards[0].english))
+ const p2=new RadioPlayback(),s2=[]
+ let b;const start=new Promise(r=>b=r)
+ const playing=p2.play(cards,0,{slow:false,english:true,continuous:true},async(s,signal)=>{s2.push(s.text);b();await new Promise(r=>signal.addEventListener('abort',r,{once:true}))},()=>{})
+ await start;p2.stop();await playing;assert.equal(s2.length,1)
+})
+test('app exposes Radio with independent guarded connection, cancels playback when leaving',()=>{
+ const lab=readFileSync(new URL('../src/mandarin-lab.tsx',import.meta.url),'utf8')
+ const sign=readFileSync(new URL('../src/mandarin-plan-sign-in.tsx',import.meta.url),'utf8')
+ const ui=readFileSync(new URL('../src/mandarin-radio-ui.tsx',import.meta.url),'utf8')
+ assert.match(lab,/\['radio','Radio'/);assert.match(lab,/mode==='radio'\?<PlanSignIn radio/)
+ assert.match(sign,/radio&&<MandarinRadio/);assert.match(sign,/!radio&&\(kokoroAvailable/)
+ assert.match(ui,/document.addEventListener\('visibilitychange',hidden\)/);assert.match(ui,/player.stop\(\)/)
+ assert.match(ui,/No article scraping, automatic browsing or invented news/)
+})

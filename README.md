@@ -146,3 +146,8 @@ The [CosyVoice Android candidate workflow](https://github.com/luke1conroy/KidsTr
 Before starting a live session, enter the trusted HTTPS origin and access token in Live tutor, then select **Check tutor connection (no API charge)**. The authenticated POST `/api/voice/check` verifies backend reachability and local voice configuration without recording audio, contacting OpenAI or reserving a session. Proxy the check route and its CORS preflight along with the session and end routes. A successful check does not verify provider credentials, remaining quota, microphone permissions or real-time audio. For the first actual session, use the existing five-minute limit and an explicitly authorised daily allowance of one. No cloud deployment is performed by this check.
 
 - [Progress export and restore](docs/PROGRESS-BACKUP.md) and [preview signing / safe upgrades](docs/PREVIEW-SIGNING-AND-BACKUP.md)
+
+
+### Mandarin Radio (separate experimental branch)
+
+[Personalized listening player, source-grounded news and local privacy design](docs/MANDARIN-RADIO.md). Live headline retrieval is not yet implemented; dated learner-supplied facts are explicitly unverified. No new paid speech service or automatic model fallback.
