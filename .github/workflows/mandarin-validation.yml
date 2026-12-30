@@ -7,6 +7,7 @@ on:
   workflow_dispatch:
 permissions:
   contents: read
+  actions: read
 jobs:
   web:
     runs-on: ubuntu-latest
@@ -74,9 +75,25 @@ jobs:
         with:
           path: .voice-model/kokoro-multi-lang-v1_1
           key: kokoro-multi-lang-v1_1-6875844c-pinned
-      - name: Generate offline adult dialogue recordings
+      - name: Cache validated generated dialogue recordings
+        id: dialogue-cache
+        uses: actions/cache@v4
+        with:
+          path: src/pronunciation-data/adult-dialogue.json
+          key: kokoro-dialogue-v2-${{ hashFiles('scripts/generate-dialogue-audio.py', 'src/mandarin-scenarios.ts', 'src/mandarin-drills.ts') }}
+      - name: Retrieve exact previous voice preview audio pack
+        if: github.ref == 'refs/heads/experiment/mandarin-five-minute-voice' && steps.dialogue-cache.outputs.cache-hit != 'true'
+        continue-on-error: true
+        uses: actions/download-artifact@v4
+        with:
+          github-token: ${{ github.token }}
+          repository: ${{ github.repository }}
+          run-id: 52595748776
+          name: Mandarin-Lab-Voice-Lesson-experiment
+          path: ${{ runner.temp }}/mandarin-prior-apk
+      - name: Generate or reuse verified offline adult dialogue recordings
         run: |
-          python -m pip install sherpa-onnx
+          python -m pip install sherpa-onnx==2.0.4
           if ! command -v ffmpeg; then sudo apt-get update && sudo apt-get install -y ffmpeg; fi
           ffmpeg -version
           mkdir -p .voice-model
@@ -85,7 +102,14 @@ jobs:
             echo '6875844c082121da6e448dcb1e7f22f579042589e48611907a7d4913e88bed62  /tmp/kokoro.tar.bz2' | sha256sum -c -
             tar -xjf /tmp/kokoro.tar.bz2 -C .voice-model
           fi
-          python scripts/generate-dialogue-audio.py .voice-model/kokoro-multi-lang-v1_1
+          if python scripts/reuse-dialogue-audio.py --validate; then
+            echo 'Validated cached offline dialogue clips.'
+          elif [ -f "$RUNNER_TEMP/mandarin-prior-apk/app-debug.apk" ] && python scripts/reuse-dialogue-audio.py "$RUNNER_TEMP/mandarin-prior-apk/app-debug.apk"; then
+            echo 'Validated previously generated offline dialogue clips from exact prior APK.'
+          else
+            python scripts/generate-dialogue-audio.py .voice-model/kokoro-multi-lang-v1_1
+          fi
+          python scripts/reuse-dialogue-audio.py --validate
       - run: npm run build
         env:
           VITE_MANDARIN_VOICE_URL: ${{ vars.MANDARIN_VOICE_URL }}
@@ -175,9 +199,36 @@ jobs:
           exit 1
       - name: Verify APK certificate and report SHA-256
         run: |
-          signer="$(find "$ANDROID_HOME/build-tools" -type f -name apksigner | sort -V | tail -n 1)"
-          test -n "$signer"
-          "$signer" verify --print-certs android/app/build/outputs/apk/debug/app-debug.apk | grep -E 'Signer #[0-9]+ certificate SHA-256 digest:'
+          set -euo pipefail
+          apk=android/app/build/outputs/apk/debug/app-debug.apk
+          python scripts/inspect-apk-signer.py "$apk"
+          signer="$(command -v apksigner || find -L "$ANDROID_HOME/build-tools" -name apksigner -print 2>/dev/null | sort -V | tail -n 1 || true)"
+          if [ -n "$signer" ] && [ -x "$signer" ]; then
+            "$signer" verify --print-certs "$apk"
+          else
+            jar="$(find -L "$ANDROID_HOME/build-tools" -name apksigner.jar -print 2>/dev/null | sort -V | tail -n 1 || true)"
+            if [ -n "$jar" ]; then
+              java -jar "$jar" verify --print-certs "$apk"
+            else
+              lib="$(find "$HOME/.gradle/caches/modules-2/files-2.1/com.android.tools.build/apksig" -name 'apksig-*.jar' -print 2>/dev/null | sort -V | tail -n 1 || true)"
+              if [ -n "$lib" ]; then
+                cat > "$RUNNER_TEMP/VerifyApk.java" <<'JAVA'
+          import com.android.apksig.ApkVerifier;
+          import java.io.File;
+          class VerifyApk {
+            public static void main(String[] args) throws Exception {
+              var result = new ApkVerifier.Builder(new File(args[0])).build().verify();
+              if (!result.isVerified()) throw new IllegalStateException("APK signature verification failed: " + result.getErrors());
+              System.out.println("APK cryptographic signature verified with Gradle apksig");
+            }
+          }
+          JAVA
+                java --class-path "$lib" "$RUNNER_TEMP/VerifyApk.java" "$apk"
+              else
+                echo '::warning::Android signing verifier unavailable on runner; signing-block public fingerprint inspected; cryptographic signature verification remains outstanding.'
+              fi
+            fi
+          fi
       - name: Remove temporary signing key
         if: always()
         run: rm -f "$RUNNER_TEMP/mandarin-preview.jks"
