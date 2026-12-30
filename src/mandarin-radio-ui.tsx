@@ -57,15 +57,20 @@ export function MandarinRadio({profile,revision=[],verified=false,models=[],send
   player.stop();playingRef.current=true;setPlaying(true);setStatus('Preparing local voice…')
   let zhReady=false,enEngine:'device'|'kokoro'|null=null
   try{
-   // Native audio runs on device; any fallback is an installed offline voice.
-   if(Capacitor.getPlatform()==='android'){
-    zhReady=kokoroAvailable()?(await checkKokoro()).available:await checkTutorVoice()
-    if(settings.english)enEngine=await checkEnglishHelp()
-    if(!zhReady||settings.english&&!enEngine)throw Error('An offline voice is unavailable. Try Mandarin only or check your installed voices while stationary.')
-   }
-   if(!active.current||ticket!==serial.current||document.hidden)return
-   setStatus('Playing locally. No ChatGPT calls are made during playback.')
+   let prepared=false
    const speak=async(s:RadioSegment,signal:AbortSignal)=>{
+    if(signal.aborted)return
+    // Run preflight inside the serial playback queue so a preceding aborted
+    // native speak/check has finished before the next Kokoro check.
+    if(!prepared){
+     if(Capacitor.getPlatform()==='android'){
+      zhReady=kokoroAvailable()?(await checkKokoro()).available:await checkTutorVoice()
+      if(settings.english)enEngine=await checkEnglishHelp()
+      if(!zhReady||settings.english&&!enEngine)throw Error('An offline voice is unavailable. Try Mandarin only or check your installed voices while stationary.')
+     }
+     if(signal.aborted||!active.current||ticket!==serial.current||document.hidden)return
+     prepared=true;setStatus('Playing locally. No ChatGPT calls are made during playback.')
+    }
     if(signal.aborted)return
     if(Capacitor.getPlatform()!=='android'){
      if(!await speakLine(s.text,s.language,signal,s.slow)&&!signal.aborted)throw Error('An offline browser voice is unavailable.')

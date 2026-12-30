@@ -62,6 +62,8 @@ test('offline stories and review, local segments and missions require no network
  const p=radioSegments(c[0],true,false)
  assert.ok(p.every(s=>s.language==='zh'&&s.slow))
  assert.ok(radioSegments(c[0],false,true).some(s=>s.language==='en'))
+ const long=radioSegments({...c[0],english:'word '.repeat(88)},false,true)
+ assert.ok(long.filter(x=>x.language==='en').every(x=>x.text.length<=200));assert.ok(long.filter(x=>x.language==='en').length>4)
 })
 test('cancel, skip and replay serialize local playback and never play stale segments',async()=>{
  const p=new RadioPlayback(),cards=offlineRadio('life')

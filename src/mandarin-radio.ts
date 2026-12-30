@@ -1,3 +1,4 @@
+import {englishHelp} from './mandarin-graded-lesson.ts'
 import {prepareInstant,type InstantGate} from './mandarin-instant-session.ts'
 export const radioTopics=[
  ['irish','Irish current affairs (source required for current news)'],['local','Limerick and local life'],['world','World news (source required for current news)'],
@@ -102,7 +103,7 @@ export function offlineRadio(topic:RadioTopic,revision:readonly RadioWord[]=[]):
 export type RadioSegment={language:'zh'|'en';text:string;slow:boolean}
 export function radioSegments(card:RadioCard,slow=false,english=true):RadioSegment[]{
  const list:RadioSegment[]=[]
- const add=(language:'zh'|'en',text:string)=>list.push({language,text,slow:language==='zh'&&slow})
+ const add=(language:'zh'|'en',text:string)=>{if(language==='en')for(const s of englishHelp(text))list.push({language:'en',text:s.text,slow:false});else list.push({language,text,slow})}
  add('zh',card.hanzi)
  if(english)add('en',card.english)
  for(const w of card.words){add('zh',w.hanzi);if(english)add('en',w.english)}
