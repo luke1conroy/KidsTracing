@@ -75,3 +75,11 @@ if "android:networkSecurityConfig=" not in xml:
 security = root / "res/xml/mandarin_loopback_security.xml"
 security.parent.mkdir(parents=True, exist_ok=True)
 security.write_text('<network-security-config><base-config cleartextTrafficPermitted="false"/><domain-config cleartextTrafficPermitted="true"><domain includeSubdomains="false">127.0.0.1</domain></domain-config></network-security-config>\n')
+
+# Progress backups use the Android Storage Access Framework, no storage permission.
+backup = Path("scripts/android-local-tts/LocalProgressFilesPlugin.java").read_text()
+activity.with_name("LocalProgressFilesPlugin.java").write_text(backup.replace("__PACKAGE__", package.group(1)))
+registered = activity.read_text()
+if "registerPlugin(LocalProgressFilesPlugin.class)" not in registered:
+    activity.write_text(registered.replace("registerPlugin(LocalMandarinVoicePlugin.class);",
+        "registerPlugin(LocalMandarinVoicePlugin.class);\n        registerPlugin(LocalProgressFilesPlugin.class);", 1))
