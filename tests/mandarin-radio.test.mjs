@@ -249,5 +249,22 @@ test('UI has optional parked voice windows, review, no source calls from review 
  assert.match(ui,/async\(i,signal\)=>/);assert.match(ui,/parseRadioCommand\(await listenLocal/)
  const review=ui.slice(ui.indexOf('async function reviewStory'),ui.indexOf('async function pollRadio'))
  assert.doesNotMatch(review,/jobs.start|prepareSearchRadio|generate\(/)
- assert.match(review,/no automatic semantic grade/);assert.match(review,/no opinion grade/)
+ assert.match(review,/no automatic semantic grade/);assert.match(review,/assessRadioAnswer/);assert.match(review,/Personal grammar/)
+})
+
+test('AI Radio review uses one guarded text-only assessment per explicit answer, accepts contextual opinion and uncertainty',async()=>{
+ const {prepareRadioAssessment,assessRadioAnswer,parseRadioAssessment,saveRadioAssessment,readRadioAssessments,radioAssessmentKey}=await import('../src/mandarin-radio-interactive.ts')
+ const {parseSearchRadio}=await import('../src/mandarin-radio.ts')
+ const cited={text:JSON.stringify({cards:[{...JSON.parse(response).cards[0],sourceUrl:'https://example.org/article',reportedDate:'2026-01-01'}]}),citations:[{url:'https://example.org/article',title:'Example'}]}
+ const card=parseSearchRadio(cited)[0],body=prepareRadioAssessment(gate,card,'personal','你喜欢谁？','我喜欢球队。')
+ assert.match(body.instructions,/any personal preference is valid/);assert.equal(body.tools,undefined);assert.equal(body.store,false)
+ const result=JSON.stringify({score:80,feedbackZh:'很好。',feedbackEn:'Good; add a reason.',modelZh:'我喜欢这支球队。',pinyin:'Wǒ xǐhuan zhè zhī qiúduì.',modelEn:'I like this team.',missed:['球队'],retry:true})
+ let calls=0
+ await assert.rejects(assessRadioAnswer({...gate,creditsProtected:false},card,'fact','Who scored?','你好',async()=>{calls++;return{text:result}}));assert.equal(calls,0)
+ const grading=await assessRadioAnswer(gate,card,'personal','你喜欢谁？','我喜欢球队。',async request=>{calls++;assert.ok(!JSON.parse(request).tools);return{text:result}})
+ assert.equal(calls,1);assert.equal(grading.score,80);assert.equal(parseRadioAssessment(result.replace('"score":80','"score":null'),card).score,null)
+ assert.throws(()=>parseRadioAssessment(result.replace('["球队"]','["unverified"]'),card))
+ const storage=new MemoryStorage(),history=saveRadioAssessment(readRadioAssessments(null),card,'personal',1,grading)
+ storage.setItem(radioAssessmentKey('p-one'),JSON.stringify(history));const restored=new MemoryStorage();restoreProgressBackup(createProgressBackup(storage),restored);assert.deepEqual(readRadioAssessments(restored.getItem(radioAssessmentKey('p-one'))),history)
+ await assert.rejects(assessRadioAnswer(gate,card,'personal','问','你好',async()=>{calls++;throw Error('network')}));assert.equal(calls,2)
 })

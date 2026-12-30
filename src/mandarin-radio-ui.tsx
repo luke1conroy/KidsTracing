@@ -1,16 +1,16 @@
 import {useEffect,useRef,useState,type ReactNode} from 'react'
 import {Capacitor} from '@capacitor/core'
-import {radioTopics,type RadioTopic,type RadioCard,type RadioWord,type RadioPrefs,type RadioJobPort,type RadioJobStatus,type RadioSegment,radioModelEligible,radioPrefsKey,readRadioPrefs,saveRadioPrefs,prepareSearchRadio,mergeRadioJob,readRadioQueue,radioQueueKey,saveSourceQueue,appendRadioQueue,RADIO_QUEUE_MAX,RadioPlayback} from './mandarin-radio'
+import {radioTopics,type RadioTopic,type RadioCard,type RadioWord,type RadioPrefs,type RadioJobPort,type RadioJobStatus,type RadioGate,type RadioSegment,radioModelEligible,radioPrefsKey,readRadioPrefs,saveRadioPrefs,prepareSearchRadio,mergeRadioJob,readRadioQueue,radioQueueKey,saveSourceQueue,appendRadioQueue,RADIO_QUEUE_MAX,RadioPlayback} from './mandarin-radio'
 import {kokoroAvailable,checkKokoro,speakKokoro} from './mandarin-kokoro'
 import {checkTutorVoice,checkEnglishHelp,speakTutorText,speakEnglishHelp,stopTutorVoice} from './mandarin-tutor-audio'
 import {speakLine} from './mandarin-voice'
 import {createRadioSpeaker} from './mandarin-radio-audio.ts'
-import {parseRadioCommand,reviewQuestions,markRadioReview,readRadioReviews,radioReviewKey,missedRadioWords,type RadioCommand} from './mandarin-radio-interactive.ts'
+import {parseRadioCommand,reviewQuestions,markRadioReview,readRadioReviews,radioReviewKey,missedRadioWords,assessRadioAnswer,readRadioAssessments,saveRadioAssessment,radioAssessmentKey,type RadioAssessmentKind,type RadioCommand} from './mandarin-radio-interactive.ts'
 import {tutorFailure} from './mandarin-instant-session'
 import {useLocalMandarinSpeech} from './mandarin-local-speech'
 import {type TokenUsage} from './mandarin-lesson-checkpoint'
 
-export function MandarinRadio({profile,verified=false,models=[],manualSol=false,jobs,connectionSetup,onOnlineOpen}:{profile:string;revision?:RadioWord[];verified?:boolean;models?:string[];manualSol?:boolean;connectionSetup?:ReactNode;onOnlineOpen?:()=>void;jobs?:RadioJobPort}){
+export function MandarinRadio({profile,verified=false,models=[],manualSol=false,jobs,connectionSetup,onOnlineOpen,assess}:{profile:string;revision?:RadioWord[];verified?:boolean;models?:string[];manualSol?:boolean;connectionSetup?:ReactNode;onOnlineOpen?:()=>void;jobs?:RadioJobPort;assess?:(request:string)=>Promise<{text:string}>}){
  const [prefs,setPrefs]=useState<RadioPrefs>(()=>{try{return readRadioPrefs(localStorage.getItem(radioPrefsKey(profile)))}catch{return readRadioPrefs(null)}})
  const [topic,setTopic]=useState<RadioTopic>(()=>prefs.topics[0]??'football')
  const [saved,setSaved]=useState(()=>{try{return readRadioQueue(localStorage.getItem(radioQueueKey(profile)))}catch{return readRadioQueue(null)}})
@@ -37,6 +37,7 @@ export function MandarinRadio({profile,verified=false,models=[],manualSol=false,
  const [reviewText,setReviewText]=useState(''),[reviewInput,setReviewInput]=useState(''),typedReply=useRef<((value:string)=>void)|null>(null)
  const [reviews,setReviews]=useState(()=>{try{return readRadioReviews(localStorage.getItem(radioReviewKey(profile)))}catch{return readRadioReviews(null)}}),reviewsRef=useRef(reviews)
  const commandBusy=useRef(false)
+ const [assessments,setAssessments]=useState(()=>{try{return readRadioAssessments(localStorage.getItem(radioAssessmentKey(profile)))}catch{return readRadioAssessments(null)}}),assessmentRef=useRef(assessments)
  const present=cards[index]
  const eligible=radioModelEligible({verified,models,manualSol})&&protectedCredits&&!!jobs
  function progress(i:number){idx.current=i;setIndex(i);setShowAnswer(false)}
@@ -159,7 +160,7 @@ export function MandarinRadio({profile,verified=false,models=[],manualSol=false,
   const card=savedRef.current.cards[idx.current];if(!card||card.kind!=='searched'||!card.citation||busyRef.current||playingRef.current||reviewAbort.current||document.hidden)return
   const questions=reviewQuestions(card,prefs.level)
   if(!questions.length&&!card.question){setStatus('This story has no supported review question.');return}
-  const control=new AbortController();reviewAbort.current=control;setReviewActive(true);setReviewText('Optional review: recognised word scores, not pronunciation or fluency.')
+  const control=new AbortController();reviewAbort.current=control;setReviewActive(true);setReviewText(eligible&&assess?'Optional review: AI grading uses plan allowance once per submitted fact/personal answer; local vocabulary score is recognition only.':'Offline review: recognised word scores, not pronunciation or fluency.')
   const signal=control.signal,valid=()=>active.current&&!signal.aborted&&!document.hidden
   const speak=createRadioSpeaker({android:Capacitor.getPlatform()==='android',hasKokoro:kokoroAvailable,checkKokoro:async()=> (await checkKokoro()).available,checkDeviceChinese:checkTutorVoice,checkEnglish:checkEnglishHelp,kokoro:(text,signal,slower)=>speakKokoro(text,3,signal,slower),deviceChinese:speakTutorText,english:speakEnglishHelp,browser:speakLine,report:setStatus,englishSkipped:()=>{},segmentDone:()=>{}})
   const say=async(text:string,language:'zh'|'en')=>{if(valid()&&text.trim())await speak({text:text.slice(0,190),language,slow:language==='zh'&&slow},signal)}
@@ -170,8 +171,31 @@ export function MandarinRadio({profile,verified=false,models=[],manualSol=false,
    setStatus('Type an answer, or skip. No score if recognition unavailable.')
    return new Promise<string>(resolve=>{let settled=false;const finish=(v:string)=>{if(settled)return;settled=true;clearTimeout(timer);typedReply.current=null;signal.removeEventListener('abort',cancel);resolve(v)};const cancel=()=>finish('');const timer=window.setTimeout(cancel,25000);typedReply.current=finish;signal.addEventListener('abort',cancel,{once:true})})
   }
+  let assessmentBlocked=false
+  async function semantic(kind:RadioAssessmentKind,zh:string,en:string,reference:string){
+   const canAssess=eligible&&!!assess&&!assessmentBlocked
+   for(let attempt=1;attempt<=2&&valid();attempt++){
+    setReviewText((kind==='fact'?'Story recall':'Personal grammar')+' · '+zh+' · '+en+(canAssess?' · AI assessment uses plan allowance.':' · offline self-check.'))
+    await say(zh,/\p{Script=Han}/u.test(zh)?'zh':'en');if(en&&en!==zh)await say(en,'en')
+    const heard=await answer();if(!valid())return
+    if(/^(stop|停止|结束)$/i.test(heard.trim())){control.abort();setStatus('Review stopped.');return}
+    if(!heard||/^(skip|跳过|next)$/i.test(heard.trim()))return
+    if(!canAssess||!assess){setReviewText('You said: '+heard+' · Reference / grammar model: '+reference+' · no automatic semantic grade.');await say(reference,/\p{Script=Han}/u.test(reference)?'zh':'en');return}
+    try{
+     setStatus('Assessing your submitted answer. One guarded text request…')
+     const result=await assessRadioAnswer({verified,models,manualSol,creditsProtected:protectedCredits,consent:true} as RadioGate,card,kind,zh+' '+en,heard,assess)
+     if(!valid())return
+     const next=saveRadioAssessment(assessmentRef.current,card,kind,attempt,result);try{localStorage.setItem(radioAssessmentKey(profile),JSON.stringify(next));assessmentRef.current=next;setAssessments(next)}catch{setStatus('Could not save this assessment.')}
+     setReviewText('AI context / grammar: '+(result.score===null?'Unscored (uncertain)':result.score+'%')+' · '+result.feedbackEn+' · '+result.modelZh+' ('+result.pinyin+') · '+result.modelEn)
+     await say(result.feedbackZh,'zh');await say(result.feedbackEn,'en');await say(result.modelZh,'zh');await say(result.modelEn,'en')
+     if(!result.retry||attempt===2)return
+     await say('请再说一遍。','zh')
+    }catch{assessmentBlocked=true;if(valid()){setReviewText('AI assessment unavailable; no retry or score. Reference / grammar model: '+reference);await say(reference,/\p{Script=Han}/u.test(reference)?'zh':'en')}return}
+   }
+  }
   try{
    if(mic.available)try{await mic.prepare()}catch{}
+   if(eligible&&assess)await say('Review uses your plan allowance for each spoken or typed fact or grammar answer. Say stop to end.','en')
    for(const q of questions){
     if(!valid())break
     for(let n=1;n<=3&&valid();n++){
@@ -179,6 +203,7 @@ export function MandarinRadio({profile,verified=false,models=[],manualSol=false,
      await say('这个词用中文怎么说？','zh');await say('How do you say '+q.word.english+' in Mandarin?','en')
      const heard=await answer();if(!valid())break
      if(!heard){setReviewText('No reliable answer; no score.');break}
+     if(/^(stop|停止|结束)$/i.test(heard.trim())){control.abort();setStatus('Review stopped.');break}
      if(/^(skip|跳过|next)$/i.test(heard.trim()))break
      const marked=markRadioReview(reviewsRef.current,card,q,heard,n)
      try{localStorage.setItem(radioReviewKey(profile),JSON.stringify(marked.history));reviewsRef.current=marked.history;setReviews(marked.history)}catch{setStatus('Could not save this review score.')}
@@ -188,22 +213,14 @@ export function MandarinRadio({profile,verified=false,models=[],manualSol=false,
      await say(q.word.english,'en');if(n<3)await say('请再说一遍。','zh')
     }
    }
-   if(valid()&&card.question&&card.answer){
-    setReviewText('Story recall (self-check, not scored): '+card.question)
-    await say(card.question,/\p{Script=Han}/u.test(card.question)?'zh':'en')
-    const heard=await answer()
-    if(valid()){setReviewText('You said: '+(heard||'No answer')+' · Story’s reference answer: '+card.answer+' · no automatic semantic grade.');await say(card.answer,/\p{Script=Han}/u.test(card.answer)?'zh':'en')}
-   }
+   if(valid()&&card.question&&card.answer)await semantic('fact',card.question,'Answer using the saved story only.',card.answer)
    if(valid()){
     const sport=/football|premier league|team|match|club/i.test(card.title+' '+card.english),beginner=prefs.level==='Beginner'
     const zh=sport?(beginner?'你最喜欢哪支球队？':'你最喜欢哪支球队？为什么？'):(beginner?'你喜欢这个话题吗？':'你最喜欢什么？为什么？')
     const en=sport?(beginner?'Who is your favourite team?':'Who is your favourite team and why?'):(beginner?'Do you like this topic?':'What do you like about this topic, and why?')
-    setReviewText('Personal response (not scored): '+zh+' Use 我喜欢……'+(beginner?'':'因为……'))
-    await say(zh,'zh');await say(en,'en')
-    const heard=await answer()
-    if(valid()){setReviewText('You said: '+(heard||'No answer')+' · Model grammar: 我喜欢……因为…… · no opinion grade.');await say(beginner?'我喜欢这个。':'我喜欢这个话题，因为它很有意思。','zh');await say(beginner?'Example pattern: I like this one. Your own preference is valid.':'Example pattern: I like this topic because it is interesting. Your own preference is valid.','en')}
+    await semantic('personal',zh,en,beginner?'我喜欢这个。':'我喜欢这个话题，因为它很有意思。')
    }
-   if(valid())setStatus('Review finished. Your recognised word matches and XP are saved locally.')
+   if(valid())setStatus('Review finished. Word matches, AI assessments and XP are saved locally.')
   }catch{if(valid())setStatus('Review audio unavailable. Your completed scores remain saved.')}
   finally{if(reviewAbort.current===control){reviewAbort.current=null;typedReply.current?.('');typedReply.current=null;setReviewActive(false)}}
  }
@@ -296,12 +313,12 @@ export function MandarinRadio({profile,verified=false,models=[],manualSol=false,
  {present?.kind==='searched'&&present.citation&&<section className="lab-card radio-current"><small className="lab-kicker">{playing?'LISTENING':'CURRENT STORY'} · {index+1} OF {cards.length}</small><h2>{present.title}</h2>
  <p className="radio-source-link"><a href={present.citation.url} target="_blank" rel="noopener noreferrer">{present.citation.title}</a> · {present.reportedDate??'Date not stated'} · AI summary</p>
  <div className="lab-radio-controls"><button disabled={busy||mic.phase!=='idle'||index===0} onClick={()=>step(-1)}>‹ Previous</button><button className="lab-primary" disabled={busy||mic.phase!=='idle'} onClick={()=>playing?stop():playSaved()}>{playing?'Pause':'▶ Play'}</button><button disabled={busy||mic.phase!=='idle'||index+1>=cards.length} onClick={()=>step(1)}>Next ›</button><button disabled={busy||mic.phase!=='idle'} onClick={()=>void start(index,{slow,english,continuous:false})}>Repeat</button><button disabled={busy||mic.phase!=='idle'} aria-pressed={slow} onClick={changeSpeed}>{slow?'Slow ✓':'Slower'}</button><button disabled={busy||mic.phase!=='idle'} aria-pressed={english} onClick={changeEnglish}>{english?'English ✓':'Chinese only'}</button><button disabled={busy} onClick={()=>{stop('Stopped.');void mic.cancel()}}>Stop</button></div>
- <button disabled={locked} onClick={()=>void reviewStory()}>Review story</button><details><summary>Read Chinese, pinyin and English</summary><p className="lab-hanzi" lang="zh-Hans">{present.hanzi}</p><p className="lab-pinyin" lang="zh-Latn-pinyin">{present.pinyin}</p><p>{present.english}</p>
+ <button disabled={locked} onClick={()=>void reviewStory()}>{eligible&&assess?'Review story · plan grading':'Review story · local'}</button><details><summary>Read Chinese, pinyin and English</summary><p className="lab-hanzi" lang="zh-Hans">{present.hanzi}</p><p className="lab-pinyin" lang="zh-Latn-pinyin">{present.pinyin}</p><p>{present.english}</p>
  {present.words.map((w,i)=><p key={i}><strong lang="zh-Hans">{w.hanzi}</strong> · {w.pinyin} · {w.english}</p>)}
  {!!present.question&&<><p>{present.question}</p><button disabled={playing} onClick={()=>setShowAnswer(v=>!v)}>{showAnswer?'Hide answer':'Reveal answer'}</button>{showAnswer&&<p>{present.answer}</p>}</>}
  </details></section>}
- {reviewActive&&<section className="lab-card"><h3>Story review</h3><p role="status">{reviewText}</p><p>Local recognised word matching only; fact and opinion replies are not automatically graded.</p><input aria-label="Type review answer" value={reviewInput} onChange={e=>setReviewInput(e.target.value)}/><button onClick={()=>{typedReply.current?.(reviewInput);setReviewInput('')}}>Submit answer</button><button onClick={()=>typedReply.current?.('skip')}>Skip</button><button onClick={()=>stop('Review stopped.')}>End review</button></section>}
- {!reviewActive&&reviewText&&<section className="lab-card"><h3>Latest review</h3><p>{reviewText}</p><small>XP {reviews.attempts.reduce((n,a)=>n+a.xp,0)} · {missedRadioWords(reviews).length} words to revisit</small></section>}
+ {reviewActive&&<section className="lab-card"><h3>Story review</h3><p role="status">{reviewText}</p><p>Word matching is local. Connected AI assesses factual context and grammar, not personal preferences or pronunciation.</p><input aria-label="Type review answer" value={reviewInput} onChange={e=>setReviewInput(e.target.value)}/><button onClick={()=>{typedReply.current?.(reviewInput);setReviewInput('')}}>Submit answer</button><button onClick={()=>typedReply.current?.('skip')}>Skip</button><button onClick={()=>stop('Review stopped.')}>End review</button></section>}
+ {!reviewActive&&reviewText&&<section className="lab-card"><h3>Latest review</h3><p>{reviewText}</p><small>XP {reviews.attempts.reduce((n,a)=>n+a.xp,0)} · {missedRadioWords(reviews).length} words to revisit · {assessments.attempts.length} AI assessments</small></section>}
  {cards.length>0&&<section className="lab-card"><h3>Saved stories · {cards.length}</h3><div className="radio-queue">{cards.map((c,i)=>c.kind==='searched'&&c.citation&&<div className="radio-queue-row" key={c.id}><button disabled={busy||mic.phase!=='idle'} aria-current={index===i} onClick={()=>{progress(i);void start(i)}}><strong>{i+1}. {c.title}</strong><small>{c.reportedDate??'Date not stated'} · Sourced</small></button><button disabled={locked} onClick={()=>removeStory(c.id)} aria-label={'Delete '+c.title}>Delete</button></div>)}</div></section>}
  <section className="lab-card"><details open={setupOpen} onToggle={e=>{setSetupOpen(e.currentTarget.open);if(e.currentTarget.open)onOnlineOpen?.()}}><summary>Account & preferences</summary>{connectionSetup}
  {!radioModelEligible({verified,models,manualSol})?<p>Connect once and choose an eligible model. Tap a topic again after setup.</p>:<>
