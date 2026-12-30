@@ -18,6 +18,22 @@ final class PlanInferenceHttp {
       .enable(JsonParser.Feature.STRICT_DUPLICATE_DETECTION)
       .enable(DeserializationFeature.FAIL_ON_TRAILING_TOKENS);
     private final PlanTokenHttp.Connector connector;
+    private Usage lastUsage;
+    static final class Usage {
+        final long inputTokens,outputTokens,totalTokens;
+        Usage(long input,long output,long total){inputTokens=input;outputTokens=output;totalTokens=total;}
+    }
+    static final class Reply {
+        final String text; final Usage usage;
+        Reply(String text,Usage usage){this.text=text;this.usage=usage;}
+    }
+    static Usage validUsage(JsonNode u){
+        if(!u.isObject())return null;
+        JsonNode i=u.path("input_tokens"),o=u.path("output_tokens"),t=u.path("total_tokens");
+        if(!i.isIntegralNumber()||!o.isIntegralNumber()||!t.isIntegralNumber()||!i.canConvertToLong()||!o.canConvertToLong()||!t.canConvertToLong())return null;
+        long a=i.longValue(),b=o.longValue(),c=t.longValue();
+        return a>=0&&b>=0&&c>=0&&a<=1000000000L&&b<=1000000000L&&c<=1000000000L&&a+b==c?new Usage(a,b,c):null;
+    }
     PlanInferenceHttp(PlanTokenHttp.Connector connector){this.connector=connector;}
     static final class Catalogue {
         final Map<String,String> visible;
@@ -51,7 +67,12 @@ final class PlanInferenceHttp {
     Catalogue accountCatalogue(PlanTokenValidation.Session session,boolean consent)throws IOException{
         return catalogue(request(MODELS,credential(session,consent),null));
     }
+    Reply respondWithUsage(PlanTokenValidation.Session session,boolean consent,String raw,Set<String> available)throws IOException{
+        lastUsage=null;
+        return new Reply(respond(session,consent,raw,available),lastUsage);
+    }
     String respond(PlanTokenValidation.Session session,boolean consent,String raw,Set<String> available)throws IOException{
+        lastUsage=null;
         String token=credential(session,consent);
         String body;
         try{body=JSON.writeValueAsString(requestBody(raw,available));}catch(IOException e){throw new PlanAuthFailure("TUTOR_INVALID_REQUEST");}
@@ -121,7 +142,8 @@ final class PlanInferenceHttp {
         if("text/html".equals(mime)||"application/xhtml+xml".equals(mime))return "HTML";
         return "OTHER";
     }
-    static String decodeTutorResponse(String header,String raw,String requestId)throws IOException{
+    static String decodeTutorResponse(String header,String raw,String requestId)throws IOException{return decodeTutorReply(header,raw,requestId).text;}
+    static Reply decodeTutorReply(String header,String raw,String requestId)throws IOException{
         String kind=mediaKind(header);
         String clean=raw.startsWith("\uFEFF")?raw.substring(1):raw;
         String start=clean.stripLeading();
@@ -141,11 +163,12 @@ final class PlanInferenceHttp {
         }
         // Some transports label SSE as plain text/binary or omit the media type. Accept only real SSE frames.
         if(start.startsWith("data:")||start.startsWith("event:")||start.startsWith(":")||start.startsWith("id:")||start.startsWith("retry:"))
-            return completedText(clean);
+            return completedReply(clean);
         throw new PlanAuthFailure("TUTOR_CONTENT_TYPE_"+kind);
     }
-    static String completedText(String raw)throws IOException{
-        StringBuilder text=new StringBuilder();boolean done=false;
+    static String completedText(String raw)throws IOException{return completedReply(raw).text;}
+    static Reply completedReply(String raw)throws IOException{
+        StringBuilder text=new StringBuilder();boolean done=false;Usage usage=null;
         for(String event:raw.replace("\r\n","\n").replace("\r","\n").split("\n\n")){
             StringBuilder data=new StringBuilder();
             for(String line:event.split("\n")){
@@ -178,12 +201,13 @@ final class PlanInferenceHttp {
             if("response.completed".equals(type)){
                 JsonNode status=n.path("response").path("status");
                 if(!status.isMissingNode()&&!"completed".equals(status.asText()))throw new PlanAuthFailure("TUTOR_INVALID_STREAM");
+                usage=validUsage(n.path("response").path("usage"));
                 done=true;
             }
         }
         if(!done)throw new PlanAuthFailure("TUTOR_STREAM_INTERRUPTED");
         if(text.length()==0)throw new PlanAuthFailure("TUTOR_EMPTY_REPLY");
-        return text.toString();
+        return new Reply(text.toString(),usage);
     }
     private String request(String address,String token,String body)throws IOException{
         HttpsURLConnection c=connector.open(new URL(address));
@@ -227,7 +251,10 @@ final class PlanInferenceHttp {
                 }
                 if(System.nanoTime()>deadline)throw new PlanAuthFailure("TUTOR_TIMEOUT");
                 String raw=out.toString("UTF-8");
-                return body==null?raw:decodeTutorResponse(type,raw,c.getHeaderField("x-request-id"));
+                if(body==null)return raw;
+                Reply reply=decodeTutorReply(type,raw,c.getHeaderField("x-request-id"));
+                lastUsage=reply.usage;
+                return reply.text;
             }
         }catch(IOException e){throw new PlanAuthFailure(safeCode(e));}
         finally{c.disconnect();}

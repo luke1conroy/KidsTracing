@@ -1,0 +1,8 @@
+# Local progress backup (Android preview)
+Before uninstalling, open Mandarin Lab, return to **Choose learner**, and choose **Export progress**. Android opens its document picker. Choose Downloads or Documents outside this app, save the JSON file, and confirm the file exists. A browser offers a download instead. Keep the unencrypted file private.
+
+On the new app, choose **Import backup** on the same screen. Select the file, review which progress records it replaces, and explicitly choose Restore. Keys absent from the file and other local learner profiles remain. The app reloads to avoid replacing restored data with old in-memory progress. A storage error attempts to roll back all writes.
+
+Export includes all learners, vocabulary, skills, quizzes, lessons, game scores, speaking practice, saved lesson corrections, voice practice/checkpoints, and KidsTracing completions. It deliberately omits sign-in/session tokens, live transient chat/handoff state, raw recordings and any other non-allowlisted local data. Version 1 limits files to 5 MB and rejects invalid structures or unknown keys.
+
+No new storage permission is requested: Android's Storage Access Framework grants access to the selected document only. Choose a local folder rather than a cloud document provider if you want the file to remain on the device. Nothing is uploaded automatically. This cannot recover progress already deleted before the feature was installed. An APK signed with a different certificate may still require uninstalling the old app; export first. In-place upgrades require an unchanged signer and compatible package/version. The physical-device picker and upgrade path should be verified before depending on backups.

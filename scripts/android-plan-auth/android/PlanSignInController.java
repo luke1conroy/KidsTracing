@@ -27,7 +27,7 @@ final class PlanSignInController implements AutoCloseable {
     private boolean solAvailable;
     private boolean responding;
     private java.util.Set<String> availableModels=java.util.Set.of();
-    interface ReplyObserver { void complete(String text); void failed(String code); }
+    interface ReplyObserver { void complete(PlanInferenceHttp.Reply reply); void failed(String code); }
     interface ModelsObserver { void complete(PlanInferenceHttp.Catalogue catalogue); void failed(); }
     private final String hostId;
     PlanSignInController(Context context){
@@ -137,8 +137,8 @@ final class PlanSignInController implements AutoCloseable {
         final java.util.Set<String> models=availableModels;
         responding=true;
         worker.execute(()->{
-            String result=null,diagnostic="TUTOR_CONNECTION";
-            try{result=new PlanInferenceHttp(url->(javax.net.ssl.HttpsURLConnection)url.openConnection()).respond(current,true,raw,models);}catch(Exception e){diagnostic=PlanInferenceHttp.safeCode(e);}
+            PlanInferenceHttp.Reply result=null;String diagnostic="TUTOR_CONNECTION";
+            try{result=new PlanInferenceHttp(url->(javax.net.ssl.HttpsURLConnection)url.openConnection()).respondWithUsage(current,true,raw,models);}catch(Exception e){diagnostic=PlanInferenceHttp.safeCode(e);}
             synchronized(this){
                 responding=false;
                 if(closed||ticket!=generation||current!=session||!"verified".equals(status()))observer.failed("TUTOR_CONSENT_OR_SESSION");

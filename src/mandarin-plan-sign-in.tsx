@@ -1,10 +1,11 @@
 import {useEffect,useState,useCallback} from 'react'
 import {Capacitor,registerPlugin} from '@capacitor/core'
+import {type TokenUsage} from './mandarin-lesson-checkpoint'
 import {InstantChat} from './mandarin-instant-chat'
 import {kokoroAvailable} from './mandarin-kokoro'
 type ModelLabel={slug:string;name:string}
 type State={status:'disconnected'|'pending'|'verified'|'failed';detail?:string;hasRegistration?:boolean}
-const auth=registerPlugin<{status():Promise<State>;begin(options:{consent:boolean}):Promise<State>;finishSignIn(options:{consent:boolean}):Promise<State>;probeNetwork():Promise<{code:string}>;cancel():Promise<State>;clearRegistration():Promise<State>;discoverModels(options:{consent:boolean}):Promise<{models:string[];catalogue:ModelLabel[];solAvailable:boolean}>;selectSol(options:{consent:boolean}):Promise<{models:string[]}>;respond(options:{consent:boolean;creditsProtected:boolean;request:string}):Promise<{text:string}>}>('MandarinPlanAuth')
+const auth=registerPlugin<{status():Promise<State>;begin(options:{consent:boolean}):Promise<State>;finishSignIn(options:{consent:boolean}):Promise<State>;probeNetwork():Promise<{code:string}>;cancel():Promise<State>;clearRegistration():Promise<State>;discoverModels(options:{consent:boolean}):Promise<{models:string[];catalogue:ModelLabel[];solAvailable:boolean}>;selectSol(options:{consent:boolean}):Promise<{models:string[]}>;respond(options:{consent:boolean;creditsProtected:boolean;request:string}):Promise<{text:string;usage?:TokenUsage}>}>('MandarinPlanAuth')
 export function PlanSignIn({lesson,profile='default',onOffline,onLessonActive,onLessonComplete}:{lesson:string;profile?:string;onOffline:()=>void;onLessonActive?:(active:boolean)=>void;onLessonComplete?:(result:{replies:number;corrections:string[]})=>void}){
  const [status,setStatus]=useState<State['status']>('disconnected')
  const [detail,setDetail]=useState('')
@@ -96,7 +97,7 @@ export function PlanSignIn({lesson,profile='default',onOffline,onLessonActive,on
     <button disabled={busy} onClick={()=>void cancel()}>Clear local session</button><small>Local clear does not revoke the remote registration.</small>
    </details>
   </>}
-  {(kokoroAvailable()||(status==='verified'&&!!models?.length))&&<InstantChat profile={profile} verified={status==='verified'} models={status==='verified'?models??[]:[]} lesson={lesson} onLessonActive={setActive} onLessonComplete={onLessonComplete} send={async request=>{if(status!=='verified'||!models?.length)throw Error('Connect and choose an eligible tutor model first.');return (await auth.respond({consent:true,creditsProtected:true,request})).text}}/>}
+  {(kokoroAvailable()||(status==='verified'&&!!models?.length))&&<InstantChat profile={profile} verified={status==='verified'} models={status==='verified'?models??[]:[]} lesson={lesson} onLessonActive={setActive} onLessonComplete={onLessonComplete} send={async request=>{if(status!=='verified'||!models?.length)throw Error('Connect and choose an eligible tutor model first.');return auth.respond({consent:true,creditsProtected:true,request})}}/>}
   {status!=='verified'&&<button onClick={onOffline}>Practise offline instead</button>}
   {message&&<p role="status">{message}</p>}
  </div>

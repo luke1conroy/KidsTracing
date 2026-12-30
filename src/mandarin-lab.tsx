@@ -1,4 +1,5 @@
 import {useEffect,useRef,useState} from 'react'
+import {ProgressBackup} from './mandarin-progress-backup-ui'
 import {guidedCharacters,guidedWords} from './chinese-practice'
 import {canPronounce,playPronunciation,stopPronunciation,hasCosyVoice} from './pronunciation'
 import './mandarin-lab.css'
@@ -199,5 +200,6 @@ export function MandarinLab({onExit}:{onExit:()=>void}){
  <div className="lab-actions">{profiles.map(p=><button key={p.id} onClick={()=>setSelected(p.id)}>{p.name}</button>)}</div>
  <form onSubmit={e=>{e.preventDefault();add()}}><label>New learner <input value={name} maxLength={40} onChange={e=>setName(e.target.value)}/></label><button disabled={!name.trim()}>Add learner</button></form>
  {error&&<p role="status">{error}</p>}
+ <ProgressBackup/>
  <p>Local profiles are not password-protected accounts. Existing Mandarin progress belongs to Learner 1.</p></main>
 }

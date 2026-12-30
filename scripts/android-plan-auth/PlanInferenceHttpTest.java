@@ -40,6 +40,12 @@ public final class PlanInferenceHttpTest {
         catch(PlanAuthFailure e){check(e.code.equals("TUTOR_CONTENT_HTML"));}
         try{PlanInferenceHttp.decodeTutorResponse("text/plain","not an event",null);throw new AssertionError();}
         catch(PlanAuthFailure e){check(e.code.equals("TUTOR_CONTENT_TYPE_PLAIN"));}
+        String usageDone="data: {\"type\":\"response.completed\",\"response\":{\"status\":\"completed\",\"usage\":{\"input_tokens\":20,\"output_tokens\":10,\"total_tokens\":30}}}\n\n";
+        PlanInferenceHttp.Reply usageReply=PlanInferenceHttp.completedReply(delta+usageDone);
+        check(usageReply.usage!=null&&usageReply.usage.inputTokens==20&&usageReply.usage.outputTokens==10&&usageReply.usage.totalTokens==30);
+        check(PlanInferenceHttp.completedReply(delta+done).usage==null);
+        check(PlanInferenceHttp.completedReply(delta+usageDone.replace("\"total_tokens\":30","\"total_tokens\":31")).usage==null);
+        check(PlanInferenceHttp.completedReply(delta+usageDone.replace("\"input_tokens\":20","\"input_tokens\":\"20\"")).usage==null);
         rejects(delta+"not an SSE field\n\n"+done);
         rejects(delta+"data: [DONE]\n\n");
         rejects(delta);rejects(delta+done+delta);

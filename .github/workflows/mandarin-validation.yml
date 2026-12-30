@@ -3,7 +3,7 @@ on:
   pull_request:
     branches: [main]
   push:
-    branches: [feature/mandarin-lab, experiment/kokoro-on-device, experiment/mandarin-graded-voice]
+    branches: [feature/mandarin-lab, experiment/kokoro-on-device, experiment/mandarin-graded-voice, experiment/mandarin-five-minute-voice]
   workflow_dispatch:
 permissions:
   contents: read
@@ -108,7 +108,7 @@ jobs:
         run: python scripts/install-android-plan-auth.py
       - run: npx cap sync android
       - name: Install experimental on-device Kokoro model and runtime
-        if: (github.ref == 'refs/heads/experiment/kokoro-on-device' || github.ref == 'refs/heads/experiment/mandarin-graded-voice')
+        if: (github.ref == 'refs/heads/experiment/kokoro-on-device' || github.ref == 'refs/heads/experiment/mandarin-graded-voice' || github.ref == 'refs/heads/experiment/mandarin-five-minute-voice')
         run: |
           curl --fail --location --retry 3 https://github.com/k2-fsa/sherpa-onnx/releases/download/v2.0.4/sherpa-onnx-2.0.4.aar -o /tmp/sherpa-onnx.aar
           model=sherpa-onnx-streaming-zipformer-small-bilingual-zh-en-2023-02-16
@@ -125,8 +125,42 @@ jobs:
             ~/.gradle/caches
             ~/.gradle/wrapper
           key: ${{ runner.os }}-mandarin-gradle-v1-${{ hashFiles('android/**/*.gradle*', 'android/gradle/wrapper/gradle-wrapper.properties', 'package-lock.json') }}
+      - name: Configure protected preview signing when configured
+        env:
+          PREVIEW_KEYSTORE_B64: ${{ secrets.MANDARIN_PREVIEW_KEYSTORE_B64 }}
+          PREVIEW_STORE_PASSWORD: ${{ secrets.MANDARIN_PREVIEW_STORE_PASSWORD }}
+          PREVIEW_KEY_ALIAS: ${{ secrets.MANDARIN_PREVIEW_KEY_ALIAS }}
+          PREVIEW_KEY_PASSWORD: ${{ secrets.MANDARIN_PREVIEW_KEY_PASSWORD }}
+        run: |
+          set -euo pipefail
+          if [ -z "$PREVIEW_KEYSTORE_B64" ]; then
+            echo "Preview signing secret not configured: generated development debug certificate; upgrade compatibility NOT guaranteed."
+            exit 0
+          fi
+          test -n "$PREVIEW_STORE_PASSWORD" && test -n "$PREVIEW_KEY_ALIAS" && test -n "$PREVIEW_KEY_PASSWORD"
+          umask 077
+          printf '%s' "$PREVIEW_KEYSTORE_B64" | base64 --decode > "$RUNNER_TEMP/mandarin-preview.jks"
+          cat >> android/app/build.gradle <<'GRADLE'
+
+          android {
+              signingConfigs {
+                  debug {
+                      storeFile file(System.getenv("PREVIEW_KEYSTORE_FILE"))
+                      storePassword System.getenv("PREVIEW_STORE_PASSWORD")
+                      keyAlias System.getenv("PREVIEW_KEY_ALIAS")
+                      keyPassword System.getenv("PREVIEW_KEY_PASSWORD")
+                  }
+              }
+          }
+          GRADLE
+          echo "Protected preview signing configured."
       - name: Assemble Android APK with bounded rate-limit retry
         working-directory: android
+        env:
+          PREVIEW_KEYSTORE_FILE: ${{ runner.temp }}/mandarin-preview.jks
+          PREVIEW_STORE_PASSWORD: ${{ secrets.MANDARIN_PREVIEW_STORE_PASSWORD }}
+          PREVIEW_KEY_ALIAS: ${{ secrets.MANDARIN_PREVIEW_KEY_ALIAS }}
+          PREVIEW_KEY_PASSWORD: ${{ secrets.MANDARIN_PREVIEW_KEY_PASSWORD }}
         run: |
           set -o pipefail
           for delay in 30 90 0; do
@@ -139,8 +173,16 @@ jobs:
             sleep "$delay"
           done
           exit 1
+      - name: Verify APK certificate and report SHA-256
+        run: |
+          signer="$(find "$ANDROID_HOME/build-tools" -type f -name apksigner | sort -V | tail -n 1)"
+          test -n "$signer"
+          "$signer" verify --print-certs android/app/build/outputs/apk/debug/app-debug.apk | grep -E 'Signer #[0-9]+ certificate SHA-256 digest:'
+      - name: Remove temporary signing key
+        if: always()
+        run: rm -f "$RUNNER_TEMP/mandarin-preview.jks"
       - name: Verify experimental APK contains both local voice models
-        if: (github.ref == 'refs/heads/experiment/kokoro-on-device' || github.ref == 'refs/heads/experiment/mandarin-graded-voice')
+        if: (github.ref == 'refs/heads/experiment/kokoro-on-device' || github.ref == 'refs/heads/experiment/mandarin-graded-voice' || github.ref == 'refs/heads/experiment/mandarin-five-minute-voice')
         run: |
           python - <<'PY'
           import zipfile
@@ -156,7 +198,7 @@ jobs:
           PY
       - uses: actions/upload-artifact@v4
         with:
-          name: ${{ (github.ref == 'refs/heads/experiment/kokoro-on-device' || github.ref == 'refs/heads/experiment/mandarin-graded-voice') && 'Mandarin-Lab-Voice-Lesson-experiment' || 'KidsTracing-MandarinLab-debug' }}
+          name: ${{ (github.ref == 'refs/heads/experiment/kokoro-on-device' || github.ref == 'refs/heads/experiment/mandarin-graded-voice' || github.ref == 'refs/heads/experiment/mandarin-five-minute-voice') && 'Mandarin-Lab-Voice-Lesson-experiment' || 'KidsTracing-MandarinLab-debug' }}
           path: android/app/build/outputs/apk/debug/app-debug.apk
           if-no-files-found: error
           retention-days: 14

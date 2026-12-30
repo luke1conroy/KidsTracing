@@ -75,7 +75,7 @@ public final class MandarinPlanAuthPlugin extends Plugin {
             if(controller==null)throw new IllegalStateException();
             String raw=call.getString("request");
             controller.respond(raw,true,true,new PlanSignInController.ReplyObserver(){
-                public void complete(String text){JSObject value=new JSObject();value.put("text",text);call.resolve(value);}
+                public void complete(PlanInferenceHttp.Reply reply){JSObject value=new JSObject();value.put("text",reply.text);if(reply.usage!=null){JSObject u=new JSObject();u.put("inputTokens",reply.usage.inputTokens);u.put("outputTokens",reply.usage.outputTokens);u.put("totalTokens",reply.usage.totalTokens);value.put("usage",u);}call.resolve(value);}
                 public void failed(String code){call.reject("Tutor reply unavailable; no paid fallback or automatic retry.",code);}
             });
         }catch(Exception e){call.reject("Verified connection and eligible tutor model required","TUTOR_CONSENT_OR_SESSION");}
