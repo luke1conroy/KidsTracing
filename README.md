@@ -4,10 +4,11 @@
 
 ## Verified Mandarin Android experiment
 
+- [30 December five-minute voice Android APK ZIP](https://github.com/luke1conroy/KidsTracing/actions/runs/52647031814/artifacts/18198655281) — validated at [9500136](https://github.com/luke1conroy/KidsTracing/commit/9500136aabe8f91ffc17dbf911d896fb89be6e5c). Includes spoken scorecard/continue, contextual answer choices, adaptive conversation and progress export/restore. Local automated checks and Android build passed; phone behavior remains to test. **The new debug signature differs from the previous APK; do not uninstall the older app before a verified progress migration.**
 - [29 December graded-voice Android APK ZIP](https://github.com/luke1conroy/KidsTracing/actions/runs/52595748776/artifacts/18177297312) — verified build at [36778ed](https://github.com/luke1conroy/KidsTracing/commit/36778ed903077a180e07d898d60fec039a54dfd3). Local Mandarin speech, bilingual learning support, corrective repetition and guarded account text conversation. User feedback on the short talking flow was positive; this is an experiment, not a main release or comprehensive phone acceptance.
 - [Voice lesson experiment notes](VOICE-LESSON-EXPERIMENT.md).
 
-Sign in to GitHub and extract the APK from the temporary artifact, or use the verified direct APK provided by the project maintainer. If Android rejects an update due to signing, **do not uninstall until you have a verified backup that survives uninstall**. See the [backup and signing section](docs/ARCHITECTURE.md#7-storage-backup-and-install-safety). The upcoming checkpoint/backup preview is not verified by this link.
+Sign in to GitHub and extract the APK from the temporary artifact, or use the verified direct APK provided by the project maintainer. If Android rejects an update due to signing, **do not uninstall until you have a verified backup that survives uninstall**. See the [backup and signing section](docs/ARCHITECTURE.md#7-storage-backup-and-install-safety). The new five-minute/backup build is linked above; its in-place update signature is incompatible with the earlier debug preview. Stable signing has not yet been configured.
 
 ## Earlier previews (historical)
 
