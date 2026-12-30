@@ -6,6 +6,9 @@ import {createProgressBackup,restoreProgressBackup} from '../src/mandarin-progre
 const gate={verified:true,models:['chat-latest'],creditsProtected:true,consent:true}
 const sources={date:'2026-01-01',url:'https://example.org/news/story',facts:'The learner says a team played a match. No score was given.'}
 const response=JSON.stringify({cards:[{title:'A match',hanzi:'球队参加了比赛。',pinyin:'Qiúduì cānjiā le bǐsài.',english:'The team played a match.',words:[{hanzi:'球队',pinyin:'qiúduì',english:'team'}],question:'What is 球队?',answer:'Team'}]})
+const searchCard={title:'A match',sentences:[{hanzi:'球队参加了比赛。',pinyin:'Qiúduì cānjiā le bǐsài.',english:'The team played a match.'},{hanzi:'球迷们很高兴。',pinyin:'Qiúmímén hěn gāoxìng.',english:'The fans were very happy.'}],words:[{hanzi:'球队',pinyin:'qiúduì',english:'team'}],question:'What is 球队?',answer:'Team',sourceUrl:'https://example.org/article',reportedDate:'2026-01-01'}
+const citations=[{url:searchCard.sourceUrl,title:'Example'}]
+const searchReply=(c=searchCard)=>({text:JSON.stringify({cards:[c]}),citations})
 class MemoryStorage{m=new Map();get length(){return this.m.size}key(i){return [...this.m.keys()][i]??null}getItem(k){return this.m.get(k)??null}setItem(k,v){this.m.set(k,v)}removeItem(k){this.m.delete(k)}}
 test('interest preferences opt in and are isolated by learner; backup validates exact allowlist',()=>{
  const storage=new MemoryStorage(),a={...initialRadioPrefs(),topics:['painting','armies'],roster:'Model A; Model B',custom:'cafe'}
@@ -147,7 +150,7 @@ test('real search all topics with adaptive level, native evidence required, no f
  for(const [topic] of radioTopics){const req=prepareSearchRadio(gate,{topic,level:'Beginner',custom:'café'});assert.match(req.instructions,/hosted web search/);assert.match(req.instructions,/score and scorer names/);assert.equal(JSON.parse(req.input[0].content).topic,topic)}
  const req=prepareSearchRadio(gate,{topic:'football',level:'Advanced'});assert.match(req.instructions,/nuanced interpretation/)
  let calls=0
- const cited={text:JSON.stringify({cards:[{...JSON.parse(response).cards[0],sourceUrl:'https://example.org/article',reportedDate:'2026-01-01'}]}),citations:[{url:'https://example.org/article',title:'Example'}]}
+ const cited=searchReply()
  await assert.rejects(searchRadioPlaylist({...gate,creditsProtected:false},{topic:'football',level:'Beginner'},async()=>{calls++;return cited}));assert.equal(calls,0)
  const r=await searchRadioPlaylist(gate,{topic:'football',level:'Beginner'},async()=>{calls++;return cited});assert.equal(calls,1);assert.equal(r.cards[0].kind,'searched')
  assert.throws(()=>parseSearchRadio({...cited,citations:[]}))
@@ -156,7 +159,7 @@ test('real search all topics with adaptive level, native evidence required, no f
 })
 test('source queue append dedupes; versioned backup preserves sources independently per learner',async()=>{
  const {parseSearchRadio,appendRadioQueue,radioQueueKey,readRadioQueue,validRadioQueue}=await import('../src/mandarin-radio.ts')
- const cited={text:JSON.stringify({cards:[{...JSON.parse(response).cards[0],sourceUrl:'https://example.org/article',reportedDate:'2026-01-01'}]}),citations:[{url:'https://example.org/article',title:'Example'}]}
+ const cited=searchReply()
  const cards=parseSearchRadio(cited);const q=appendRadioQueue({version:1,cards:[]},cards)
  assert.equal(appendRadioQueue(q,cards).cards.length,1);assert.ok(validRadioQueue(q))
  const storage=new MemoryStorage();storage.setItem(radioQueueKey('p-one'),JSON.stringify(q));assert.equal(readRadioQueue(storage.getItem(radioQueueKey('p-two'))).cards.length,0)
@@ -172,7 +175,7 @@ test('Source-only player never manufactures starter content and topics directly 
 })
 test('real queue retained from mixed legacy data; hypothetical content hidden, original preserved on write',async()=>{
  const {parseSearchRadio,readRadioQueue,saveSourceQueue,radioQueueKey}=await import('../src/mandarin-radio.ts')
- const cited={text:JSON.stringify({cards:[{...JSON.parse(response).cards[0],sourceUrl:'https://example.org/article',reportedDate:'2026-01-01'}]}),citations:[{url:'https://example.org/article',title:'Example'}]}
+ const cited=searchReply()
  const real=parseSearchRadio(cited)[0];const mixed=JSON.stringify({version:1,cards:[{...real,id:'old-fiction',kind:'hobby'},real]})
  const storage=new MemoryStorage();const key=radioQueueKey('p-one');storage.setItem(key,mixed)
  const queue=readRadioQueue(storage.getItem(key));assert.deepEqual(queue.cards,[real]);assert.equal(storage.getItem(key),mixed)
@@ -189,9 +192,9 @@ test('Generate my radio uses actual selected interests or general news mix with 
 
 test('background handoff merges once even if acknowledgement fails and resumes with same native job',async()=>{
  const {parseSearchRadio,mergeRadioJob}=await import('../src/mandarin-radio.ts')
- const cited={text:JSON.stringify({cards:[{...JSON.parse(response).cards[0],sourceUrl:'https://example.org/article',reportedDate:'2026-01-01'}]}),citations:[{url:'https://example.org/article',title:'Example'}]}
+ const cited=searchReply()
  const existing={version:1,cards:parseSearchRadio({...cited,text:cited.text.replace('A match','Original story')})}
- const job={phase:'completed',id:'12345678-1234-1234-1234-123456789abc',reply:cited}
+ const job={phase:'completed',id:'12345678-1234-1234-1234-123456789abc',reply:cited,storyFormat:'aligned-v1'}
  const saved=mergeRadioJob(existing,job);assert.equal(saved.cards.length,2)
  const again=mergeRadioJob(saved,job);assert.deepEqual(again,saved)
  assert.throws(()=>mergeRadioJob(existing,{...job,phase:'failed'}));assert.equal(existing.cards.length,1)
@@ -230,7 +233,7 @@ test('voice grammar is exact: no accidental generation and explicit topic/custom
 test('review grades only exact sourced vocabulary retrieval; opinions and facts not falsely graded; history isolated and backed up',async()=>{
  const {reviewQuestions,markRadioReview,radioReviewKey,readRadioReviews,validRadioReviews,missedRadioWords}=await import('../src/mandarin-radio-interactive.ts')
  const {parseSearchRadio}=await import('../src/mandarin-radio.ts')
- const cited={text:JSON.stringify({cards:[{...JSON.parse(response).cards[0],sourceUrl:'https://example.org/article',reportedDate:'2026-01-01'}]}),citations:[{url:'https://example.org/article',title:'Example'}]}
+ const cited=searchReply()
  const card=parseSearchRadio(cited)[0],q=reviewQuestions(card,'Beginner')[0]
  assert.equal(q.word.hanzi,'球队');assert.deepEqual(reviewQuestions({...card,kind:'offline'},'Beginner'),[])
  assert.deepEqual(reviewQuestions({...card,words:[{hanzi:'不在文中',pinyin:'x',english:'not present'}]},'Advanced'),[])
@@ -255,7 +258,7 @@ test('UI has optional parked voice windows, review, no source calls from review 
 test('AI Radio review uses one guarded text-only assessment per explicit answer, accepts contextual opinion and uncertainty',async()=>{
  const {prepareRadioAssessment,assessRadioAnswer,parseRadioAssessment,saveRadioAssessment,readRadioAssessments,radioAssessmentKey}=await import('../src/mandarin-radio-interactive.ts')
  const {parseSearchRadio}=await import('../src/mandarin-radio.ts')
- const cited={text:JSON.stringify({cards:[{...JSON.parse(response).cards[0],sourceUrl:'https://example.org/article',reportedDate:'2026-01-01'}]}),citations:[{url:'https://example.org/article',title:'Example'}]}
+ const cited=searchReply()
  const card=parseSearchRadio(cited)[0],body=prepareRadioAssessment(gate,card,'personal','你喜欢谁？','我喜欢球队。')
  assert.match(body.instructions,/any personal preference is valid/);assert.equal(body.tools,undefined);assert.equal(body.store,false)
  const result=JSON.stringify({score:80,feedbackZh:'很好。',feedbackEn:'Good; add a reason.',modelZh:'我喜欢这支球队。',pinyin:'Wǒ xǐhuan zhè zhī qiúduì.',modelEn:'I like this team.',missed:['球队'],retry:true})
@@ -267,4 +270,33 @@ test('AI Radio review uses one guarded text-only assessment per explicit answer,
  const storage=new MemoryStorage(),history=saveRadioAssessment(readRadioAssessments(null),card,'personal',1,grading)
  storage.setItem(radioAssessmentKey('p-one'),JSON.stringify(history));const restored=new MemoryStorage();restoreProgressBackup(createProgressBackup(storage),restored);assert.deepEqual(readRadioAssessments(restored.getItem(radioAssessmentKey('p-one'))),history)
  await assert.rejects(assessRadioAnswer(gate,card,'personal','问','你好',async()=>{calls++;throw Error('network')}));assert.equal(calls,2)
+})
+
+
+test('new sourced stories use complete aligned sentences, joined once for whole-story reading and unchanged audio order',async()=>{
+ const {parseSearchRadio,prepareSearchRadio,radioSegments,radioTopics}=await import('../src/mandarin-radio.ts')
+ const c=parseSearchRadio(searchReply())[0]
+ assert.deepEqual(c.sentences,searchCard.sentences)
+ assert.equal(c.hanzi,'球队参加了比赛。球迷们很高兴。')
+ assert.equal(c.pinyin,'Qiúduì cānjiā le bǐsài. Qiúmímén hěn gāoxìng.')
+ assert.equal(c.english,'The team played a match. The fans were very happy.')
+ const parts=radioSegments(c,false,true);assert.equal(parts[0].text,c.hanzi);assert.equal(parts.at(-1).text,c.hanzi)
+ assert.equal(parts.slice(1,-1).map(s=>s.text).join(' '),c.english)
+ assert.deepEqual(radioSegments(c,false,false).map(s=>s.language),['zh','zh'])
+ const req=prepareSearchRadio(gate,{topic:'mix',topics:radioTopics.map(([t])=>t),level:'Advanced',custom:'café'})
+ assert.match(req.instructions,/Translate every sentence in full/);assert.match(req.instructions,/NEVER substitute a summary/);assert.ok(req.instructions.length<=5000)
+ for(const sentences of [undefined,[],[{...searchCard.sentences[0],english:''}],[{...searchCard.sentences[0],pinyin:''}],[{...searchCard.sentences[0],hanzi:c.hanzi}],Array(5).fill(searchCard.sentences[0]),[{...searchCard.sentences[0],unknown:'invalid'}]])assert.throws(()=>parseSearchRadio(searchReply({...searchCard,sentences})))
+})
+test('legacy saved English and pending pre-upgrade results are preserved without fabricated alignment; new-format jobs require alignment',async()=>{
+ const {parseSearchRadio,mergeRadioJob,validRadioQueue,readRadioQueue,radioQueueKey}=await import('../src/mandarin-radio.ts')
+ const oldReply=searchReply({...JSON.parse(response).cards[0],title:'Legacy',sourceUrl:searchCard.sourceUrl,reportedDate:searchCard.reportedDate})
+ assert.throws(()=>parseSearchRadio(oldReply))
+ const job={phase:'completed',id:'87654321-1234-1234-1234-123456789abc',reply:oldReply}
+ const legacy=mergeRadioJob({version:1,cards:[]},job);assert.equal(legacy.cards.length,1);assert.equal(legacy.cards[0].sentences,undefined);assert.equal(legacy.cards[0].english,'The team played a match.')
+ assert.throws(()=>mergeRadioJob({version:1,cards:[]},{...job,storyFormat:'aligned-v1'}))
+ const aligned=parseSearchRadio(searchReply())[0],queue={version:1,cards:[...legacy.cards,aligned]}
+ assert.ok(validRadioQueue(queue));assert.deepEqual(readRadioQueue(JSON.stringify(queue)),queue)
+ for(const field of ['hanzi','pinyin','english'])assert.equal(validRadioQueue({version:1,cards:[{...aligned,[field]:aligned[field]+' extra'}]}),false)
+ const storage=new MemoryStorage();storage.setItem(radioQueueKey('default'),JSON.stringify(queue));const exported=createProgressBackup(storage);const restored=new MemoryStorage();restoreProgressBackup(exported,restored);assert.deepEqual(readRadioQueue(restored.getItem(radioQueueKey('default'))),queue)
+ const service=readFileSync(new URL('../scripts/android-plan-auth/android/RadioBackgroundService.java',import.meta.url),'utf8');assert.match(service,/put\("storyFormat","aligned-v1"\)/)
 })

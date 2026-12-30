@@ -27,6 +27,7 @@ export function MandarinRadio({profile,verified=false,models=[],manualSol=false,
  const [jobId,setJobId]=useState<string|undefined>(),[jobPhase,setJobPhase]=useState<RadioJobStatus['phase']>('idle')
  const starting=useRef(false),polling=useRef(false),failedSave=useRef<string|undefined>(undefined),jobsRef=useRef(jobs);jobsRef.current=jobs
  const [showAnswer,setShowAnswer]=useState(false)
+ const [readingFormat,setReadingFormat]=useState<'sentence'|'whole'>('sentence')
  const [usage,setUsage]=useState<TokenUsage|undefined>(),[requests,setRequests]=useState(0)
  const [blocked,setBlocked]=useState(false)
  const player=useRef(new RadioPlayback()).current,serial=useRef(0),active=useRef(true)
@@ -248,7 +249,7 @@ export function MandarinRadio({profile,verified=false,models=[],manualSol=false,
     try{next=mergeRadioJob(savedRef.current,job)}
     catch(e){
      if(e instanceof Error&&e.message.includes('full')){failedSave.current=job.id;setStatus('A completed bulletin is saved safely. Delete a selected old story then tap Collect saved bulletin.');return}
-     setStatus('No valid sourced stories returned. Existing stories unchanged.');await port.ack(job.id);return
+     setStatus('No valid sourced stories with the required translations returned. Existing stories unchanged.');await port.ack(job.id);return
     }
     const prior=savedRef.current
     try{saveSourceQueue(localStorage,profile,next)}
@@ -298,7 +299,7 @@ export function MandarinRadio({profile,verified=false,models=[],manualSol=false,
  }
  const locked=playing||busy||reviewActive||mic.phase!=='idle'
  return <section className="lab-radio radio-source-only">
- <div className="lab-card lab-radio-hero"><small className="lab-kicker">SOURCE ONLY · RADIO V2.4.1 · VOICE REVIEW</small><h2>Mandarin Radio</h2>
+ <div className="lab-card lab-radio-hero"><small className="lab-kicker">SOURCE ONLY · RADIO V2.5 · VOICE REVIEW</small><h2>Mandarin Radio</h2>
  <p><strong>{cards.length} saved real {cards.length===1?'story':'stories'}</strong> · {prefs.level}</p>
  <button className="lab-primary" disabled={locked||blocked||jobPhase!=='idle'} onClick={()=>void generate('mix')}>{busy?'Searching actual sources…':'＋ Generate my radio'}</button>
  {jobPhase==='running'&&<button onClick={()=>void cancelGeneration()}>Cancel generation</button>}
@@ -313,10 +314,13 @@ export function MandarinRadio({profile,verified=false,models=[],manualSol=false,
  {present?.kind==='searched'&&present.citation&&<section className="lab-card radio-current"><small className="lab-kicker">{playing?'LISTENING':'CURRENT STORY'} · {index+1} OF {cards.length}</small><h2>{present.title}</h2>
  <p className="radio-source-link"><a href={present.citation.url} target="_blank" rel="noopener noreferrer">{present.citation.title}</a> · {present.reportedDate??'Date not stated'} · AI summary</p>
  <div className="lab-radio-controls"><button disabled={busy||mic.phase!=='idle'||index===0} onClick={()=>step(-1)}>‹ Previous</button><button className="lab-primary" disabled={busy||mic.phase!=='idle'} onClick={()=>playing?stop():playSaved()}>{playing?'Pause':'▶ Play'}</button><button disabled={busy||mic.phase!=='idle'||index+1>=cards.length} onClick={()=>step(1)}>Next ›</button><button disabled={busy||mic.phase!=='idle'} onClick={()=>void start(index,{slow,english,continuous:false})}>Repeat</button><button disabled={busy||mic.phase!=='idle'} aria-pressed={slow} onClick={changeSpeed}>{slow?'Slow ✓':'Slower'}</button><button disabled={busy||mic.phase!=='idle'} aria-pressed={english} onClick={changeEnglish}>{english?'English ✓':'Chinese only'}</button><button disabled={busy} onClick={()=>{stop('Stopped.');void mic.cancel()}}>Stop</button></div>
- <button disabled={locked} onClick={()=>void reviewStory()}>{eligible&&assess?'Review story · plan grading':'Review story · local'}</button><details><summary>Read Chinese, pinyin and English</summary><p className="lab-hanzi" lang="zh-Hans">{present.hanzi}</p><p className="lab-pinyin" lang="zh-Latn-pinyin">{present.pinyin}</p><p>{present.english}</p>
- {present.words.map((w,i)=><p key={i}><strong lang="zh-Hans">{w.hanzi}</strong> · {w.pinyin} · {w.english}</p>)}
+ <button disabled={locked} onClick={()=>void reviewStory()}>{eligible&&assess?'Review story · plan grading':'Review story · local'}</button>
+ <section className="radio-reading" aria-label="Read Chinese, pinyin and English"><h3>Read the story</h3>
+ {present.sentences?.length?<div className="radio-reading-options" role="group" aria-label="Reading format"><button aria-pressed={readingFormat==='sentence'} onClick={()=>setReadingFormat('sentence')}>Sentence by sentence</button><button aria-pressed={readingFormat==='whole'} onClick={()=>setReadingFormat('whole')}>Whole story</button></div>:<p className="radio-reading-note">Older saved story · exact sentence alignment is unavailable. The original saved English is shown below and may be a summary.</p>}
+ {present.sentences?.length&&readingFormat==='sentence'?<ol className="radio-sentence-list">{present.sentences.map((s,i)=><li className="radio-sentence" key={i}><p className="lab-hanzi" lang="zh-Hans">{s.hanzi}</p><p className="lab-pinyin" lang="zh-Latn-pinyin">{s.pinyin}</p><p className="radio-english" lang="en">{s.english}</p></li>)}</ol>:<div className="radio-whole-story"><p className="lab-hanzi" lang="zh-Hans">{present.hanzi}</p><p className="lab-pinyin" lang="zh-Latn-pinyin">{present.pinyin}</p><h4>{present.sentences?.length?'Full English translation':'Saved English'}</h4><p className="radio-english" lang="en">{present.english}</p></div>}
+ <details><summary>Key words &amp; practice</summary>{present.words.map((w,i)=><p key={i}><strong lang="zh-Hans">{w.hanzi}</strong> · {w.pinyin} · {w.english}</p>)}
  {!!present.question&&<><p>{present.question}</p><button disabled={playing} onClick={()=>setShowAnswer(v=>!v)}>{showAnswer?'Hide answer':'Reveal answer'}</button>{showAnswer&&<p>{present.answer}</p>}</>}
- </details></section>}
+ </details></section></section>}
  {reviewActive&&<section className="lab-card"><h3>Story review</h3><p role="status">{reviewText}</p><p>Word matching is local. Connected AI assesses factual context and grammar, not personal preferences or pronunciation.</p><input aria-label="Type review answer" value={reviewInput} onChange={e=>setReviewInput(e.target.value)}/><button onClick={()=>{typedReply.current?.(reviewInput);setReviewInput('')}}>Submit answer</button><button onClick={()=>typedReply.current?.('skip')}>Skip</button><button onClick={()=>stop('Review stopped.')}>End review</button></section>}
  {!reviewActive&&reviewText&&<section className="lab-card"><h3>Latest review</h3><p>{reviewText}</p><small>XP {reviews.attempts.reduce((n,a)=>n+a.xp,0)} · {missedRadioWords(reviews).length} words to revisit · {assessments.attempts.length} AI assessments</small></section>}
  {cards.length>0&&<section className="lab-card"><h3>Saved stories · {cards.length}</h3><div className="radio-queue">{cards.map((c,i)=>c.kind==='searched'&&c.citation&&<div className="radio-queue-row" key={c.id}><button className="radio-queue-story" disabled={busy||mic.phase!=='idle'} aria-current={index===i} onClick={()=>{progress(i);void start(i)}}><strong>{i+1}. {c.title}</strong><small>{c.reportedDate??'Date not stated'} · Sourced</small></button><button className="radio-queue-delete" disabled={locked} onClick={()=>removeStory(c.id)} aria-label={'Delete '+c.title}>Delete</button></div>)}</div></section>}

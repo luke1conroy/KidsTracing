@@ -226,3 +226,16 @@
 .radio-source-only .radio-source-link{font-size:.9rem;overflow-wrap:anywhere}
 .radio-source-only .lab-radio-controls{display:flex;flex-wrap:wrap;gap:6px}
 .radio-source-only details>summary{padding:8px 0;cursor:pointer}
+
+/* Full translations beside each aligned sentence, with an optional whole-story reading. */
+.radio-reading{margin-top:16px;min-width:0;border-top:1px solid #dce8e2;padding-top:12px}
+.radio-reading h3,.radio-reading h4{margin:0 0 8px;line-height:1.35}
+.radio-reading-options{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin-bottom:12px}
+.mandarin-lab .radio-reading-options button{width:100%;margin:0;min-width:0;min-height:48px;padding:8px;font-size:.88rem;line-height:1.25;overflow-wrap:anywhere}
+.radio-sentence-list{list-style:none;padding:0;margin:0;display:grid;gap:12px;min-width:0}
+.radio-sentence,.radio-whole-story{border:1px solid #dce8e2;background:#f4f8f6;padding:12px;border-radius:12px;min-width:0;overflow-wrap:anywhere}
+.mandarin-lab .radio-reading .lab-hanzi{font-size:clamp(20px,5.6vw,26px);line-height:1.5;margin:0 0 4px}
+.mandarin-lab .radio-reading .lab-pinyin{font-size:clamp(15px,4.4vw,19px);line-height:1.5;margin:0 0 8px}
+.radio-reading .radio-english{font-size:1rem;line-height:1.55;margin:0;color:var(--lab-ink);overflow-wrap:anywhere}
+.radio-reading .radio-reading-note{font-size:.85rem;line-height:1.45;color:var(--lab-muted)}
+.radio-reading details{margin-top:8px}

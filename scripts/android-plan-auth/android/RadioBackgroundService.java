@@ -35,7 +35,7 @@ public final class RadioBackgroundService extends Service {
     private static SharedPreferences prefs(Context c){return c.getApplicationContext().getSharedPreferences(STORE,Context.MODE_PRIVATE);}
     private static JSONObject read(Context c)throws JSONException{String raw=prefs(c).getString(KEY,null);return raw==null?new JSONObject():new JSONObject(raw);}
     private static void write(Context c,JSONObject item)throws IOException{if(!prefs(c).edit().putString(KEY,item.toString()).commit())throw new IOException("Radio storage unavailable");}
-    private static JSONObject envelope(Job job,String phase)throws JSONException{return new JSONObject().put("id",job.id).put("profile",job.profile).put("phase",phase);}
+    private static JSONObject envelope(Job job,String phase)throws JSONException{return new JSONObject().put("id",job.id).put("profile",job.profile).put("phase",phase).put("storyFormat","aligned-v1");}
     private static String safeCode(Exception e){String code=PlanInferenceHttp.safeCode(e);return code!=null&&code.matches("TUTOR_[A-Za-z0-9_]{1,220}")?code:"TUTOR_RADIO_FAILED";}
     static synchronized boolean running(Context c){return active!=null;}
     static synchronized String start(Context c,String profile,String raw,PlanTokenValidation.Session session,Set<String> models)throws IOException{
